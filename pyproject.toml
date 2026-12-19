@@ -4,12 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconmind"
-version = "0.4.0"
+version = "0.5.0"
 requires-python = ">=3.11"
 dependencies = ["matplotlib>=3.8,<4"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "ruff>=0.11,<1"]
+ml = ["torch>=2.6,<3"]
 
 [project.scripts]
 siliconmind = "siliconmind.cli:main"

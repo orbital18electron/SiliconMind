@@ -25,6 +25,20 @@ def weight_options(parser: ArgumentParser) -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = ArgumentParser(prog="siliconmind")
     commands = parser.add_subparsers(dest="command", required=True)
+    train_cmd = commands.add_parser(
+        "train-sage", help="Learn normalized cell movements from the v0.4 dataset"
+    )
+    train_cmd.add_argument("source", type=Path)
+    train_cmd.add_argument("output", type=Path)
+    train_cmd.add_argument("--seed", type=int, default=42)
+    train_cmd.add_argument("--epochs", type=int, default=150)
+    pred = commands.add_parser(
+        "predict-sage",
+        help="Export embeddings and move suggestions from a legal placement",
+    )
+    pred.add_argument("source", type=Path)
+    pred.add_argument("checkpoint", type=Path)
+    pred.add_argument("output", type=Path)
     net = commands.add_parser(
         "import-yosys", help="Convert mapped Yosys JSON using LEF dimensions"
     )
@@ -83,6 +97,20 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
+        if args.command in ("train-sage", "predict-sage"):
+            try:
+                from .learning import predict, train
+            except ModuleNotFoundError as exc:
+                if exc.name != "torch":
+                    raise
+                parser.error(
+                    "Install the ML extra with python -m pip install -e '.[ml]'"
+                )
+            if args.command == "train-sage":
+                train(args.source, args.output, args.seed, args.epochs)
+            else:
+                predict(args.source, args.checkpoint, args.output)
+            return
         if args.command == "import-yosys":
             convert(args.source, args.lef, args.top, args.output, args.utilization)
             return

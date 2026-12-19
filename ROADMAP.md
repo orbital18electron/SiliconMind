@@ -4,7 +4,7 @@
 - **0.2** — Compare bottom-left, greedy and annealing on identical inputs. See [results](docs/v02.md).
 - **0.3** — Optimize wirelength, routing demand and density. See [results](docs/v03.md).
 - **0.4** — Build labeled datasets and import mapped Yosys netlists with LEF sizes. See the [walkthrough](docs/v04.md).
-- **0.5** — Evaluate GraphSAGE representations.
+- **0.5** — Learn greedy displacements with GraphSAGE. See [evaluation](docs/v05.md).
 - **0.6** — Test Graph-Assisted Adaptive Simulated Annealing (GASA) against classical baselines.
 - **0.7** — Build a FastAPI and Next.js experiment workbench.
 - **0.8** — Integrate OpenROAD.

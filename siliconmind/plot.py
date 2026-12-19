@@ -96,3 +96,69 @@ def compare(c: Circuit, seed: int, path: Path, weights: Weights = DEFAULT) -> No
     for row, label in enumerate(["Placement", "Routing demand", "Area occupied"]):
         axes[row, 0].set_ylabel(label, fontsize=12, labelpad=12)
     fig.savefig(path, dpi=130)
+
+
+def plot_learning(report: dict, path: Path) -> None:
+    """Show checkpoint selection separately from held-out prediction error."""
+    from matplotlib.ticker import PercentFormatter
+
+    fig = Figure(figsize=(10, 3.8), layout="constrained")
+    left, right = fig.subplots(1, 2, gridspec_kw={"width_ratios": [1.35, 1]})
+    ink = "#16324A"
+    teal = "#007B73"
+    for ax in (left, right):
+        ax.spines[:].set_visible(False)
+        ax.tick_params(length=0, pad=6, labelcolor=ink)
+        ax.set_axisbelow(True)
+    for key, label, color in [
+        ("mlp", "Cell-only network", "#AC5728"),
+        ("sage", "GraphSAGE", teal),
+    ]:
+        run = report["training"][key]
+        points = run["history"]
+        left.plot(
+            [p["epoch"] for p in points],
+            [p["validation_mse"] for p in points],
+            label=label,
+            color=color,
+            lw=1.8,
+        )
+        epoch = run["epoch"]
+        left.scatter(
+            epoch,
+            points[epoch - 1]["validation_mse"],
+            s=54,
+            edgecolor="white",
+            color=color,
+            zorder=4,
+        )
+    left.set_title(
+        "Validation error by epoch", loc="left", color=ink, weight="bold", pad=14
+    )
+    left.set_xlabel("Epoch   ·   Dots mark selected epochs", color=ink, labelpad=10)
+    left.set_ylabel("Mean squared error", color=ink)
+    left.grid(axis="y", color="#dee7ec")
+    left.legend(frameon=False)
+    summary = report["test"]["mean_mae"]["all"]
+    scores = [summary[k] for k in ("sage", "mlp", "center", "no_move")]
+    right.barh(
+        ["GraphSAGE", "Cell-only", "Die center", "No move"],
+        scores,
+        color=[teal, "#AC5728", "#8399AB", "#8399AB"],
+        height=0.55,
+    )
+    for i, v in enumerate(scores):
+        right.text(v + max(scores) * 0.025, i, f"{v:.2%}", va="center", color=ink)
+    right.invert_yaxis()
+    right.set_xlim(0, max(scores) * 1.35 or 1)
+    right.xaxis.set_major_formatter(PercentFormatter(1, 0))
+    right.set_title(
+        "Test error by method", loc="left", color=ink, weight="bold", pad=14
+    )
+    right.set_xlabel("Mean absolute error per axis", color=ink, labelpad=10)
+    fig.suptitle(
+        f"SiliconMind   /   Seed {report['seed']}     ·     Lower is better",
+        color=ink,
+        fontsize=13,
+    )
+    fig.savefig(path, dpi=145)

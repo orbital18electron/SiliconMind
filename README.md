@@ -1,6 +1,6 @@
 # SiliconMind
 
-SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.4
+SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.5
 generates synthetic circuits, places rectangular macros on a die, checks legality
 and optimizes weighted half-perimeter wirelength (HPWL), estimated routing
 demand and local area utilization.
@@ -69,6 +69,20 @@ siliconmind verify-dataset runs/training
 To include a real synthesized circuit, follow the [GCD walkthrough](docs/v04.md).
 It covers mapped Yosys JSON, LEF dimensions, generated labels, split rules,
 and the limits of the placement model.
+
+## Learn from placement pairs
+
+Install the optional PyTorch extra with `python -m pip install -e '.[ml]'`.
+Use the dataset created above to train GraphSAGE and a cell-only baseline.
+
+```sh
+siliconmind train-sage runs/training runs/model --epochs 150 --seed 42
+siliconmind predict-sage runs/training/hierarchical-24-16/random.json runs/model/sage.json runs/predictions.json
+```
+
+The predictions file contains 32-dimensional cell embeddings and suggested
+movements in fractions of the die dimensions. It must be checked for legality
+before using any moves. See the [training walkthrough and results](docs/v05.md).
 
 ## Development
 
