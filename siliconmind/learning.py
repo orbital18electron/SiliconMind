@@ -37,7 +37,9 @@ def displacement(initial: Circuit, goal: Circuit) -> Tensor:
     )
 
 
-def examples(root: Path) -> dict[str, list[Example]]:
+def examples(root: Path, target: str = "greedy") -> dict[str, list[Example]]:
+    if target not in ("greedy", "multi"):
+        raise ValueError("Unknown placement teacher")
     verify_dataset(root)
     groups: dict[str, list[Example]] = {"train": [], "validation": [], "test": []}
     for line in (root / "manifest.jsonl").read_text(encoding="utf8").splitlines():
@@ -47,10 +49,10 @@ def examples(root: Path) -> dict[str, list[Example]]:
             for label in row["labels"]
             if "placement" in label
         }
-        if not {"random", "greedy"} <= paths.keys():
-            raise ValueError(f"{row['id']} needs legal random and greedy placements")
+        if not {"random", target} <= paths.keys():
+            raise ValueError(f"{row['id']} needs legal random and {target} placements")
         start = Circuit.load(paths["random"])
-        goal = Circuit.load(paths["greedy"])
+        goal = Circuit.load(paths[target])
         groups[row["split"]].append(
             Example(row["id"], row["format"], graph(start), displacement(start, goal))
         )
@@ -182,11 +184,13 @@ def train(root: Path, output: Path, seed: int = 42, epochs: int = 150) -> None:
 
 def load_model(path: Path) -> GraphSAGE:
     data = json.loads(path.read_text(encoding="utf8"))
+    return decode_model(data)
+
+
+def decode_model(data: dict, task: str = "greedy-displacement-v1") -> GraphSAGE:
     model = GraphSAGE()
     try:
-        if data["task"] != "greedy-displacement-v1" or data["features"] != list(
-            FEATURES
-        ):
+        if data["task"] != task or data["features"] != list(FEATURES):
             raise ValueError("Unsupported GraphSAGE checkpoint")
         tensors = {
             k: torch.tensor(v, dtype=torch.float32) for k, v in data["weights"].items()
@@ -222,4 +226,47 @@ def predict(source: Path, checkpoint: Path, output: Path) -> None:
     )
     print(
         f"Exported {len(c.macros)} embeddings and move suggestions. Legality is not guaranteed."
+    )
+
+
+MULTI_TASK = "multi-displacement-v1"
+
+
+def train_ensemble(root: Path, output: Path, seed: int = 42, epochs: int = 150) -> None:
+    """Fit independent initializations against the same multi-objective teacher."""
+    if epochs < 1 or output.exists():
+        raise ValueError("Choose a new output directory and a positive epoch count")
+    groups = examples(root, "multi")
+    torch.set_num_threads(1)
+    members = []
+    histories = []
+    models = {}
+    for i in range(3):
+        torch.manual_seed(seed + i)
+        model = GraphSAGE()
+        run = fit(model, groups["train"], groups["validation"], epochs)
+        histories.append(run)
+        members.append(
+            {
+                "task": MULTI_TASK,
+                "features": FEATURES,
+                "seed": seed + i,
+                "weights": {k: v.tolist() for k, v in model.state_dict().items()},
+            }
+        )
+        models[str(seed + i)] = model
+        print(f"Seed {seed + i}, selected epoch {run['epoch']}", flush=True)
+    summary = json.loads((root / "summary.json").read_text())
+    meta = {
+        "task": MULTI_TASK,
+        "manifest_sha256": digest(root / "manifest.jsonl"),
+        "objective_weights": summary["weights"],
+        "seeds": [seed + i for i in range(3)],
+        "torch": str(torch.__version__),
+    }
+    output.mkdir(parents=True, exist_ok=False)
+    write_json(output / "ensemble.json", {**meta, "members": members})
+    write_json(
+        output / "report.json",
+        {**meta, "training": histories, "test": evaluate(models, groups["test"])},
     )

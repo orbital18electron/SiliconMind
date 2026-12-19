@@ -1,16 +1,35 @@
 """Fixed-orientation integer placement heuristics."""
 
-from dataclasses import replace
-from math import exp
+from dataclasses import dataclass, replace
+from itertools import count
+from math import exp, isfinite
 from random import Random
+from time import perf_counter
 
 from .gasa import Annealer
 from .model import Circuit, Macro, Net
 from .objective import DEFAULT, Grid, Weights, score
 from .placement import overlaps, place
+from .refresh import Refreshed
 
 ALGORITHMS = ("random", "bottom-left", "greedy", "anneal", "multi")
 STEPS_PER_MACRO = 60
+
+
+@dataclass
+class Budget:
+    """Shared time origin includes construction of the random placement and inference."""
+
+    start: float
+    seconds: float
+    attempts: int = 0
+
+    def __post_init__(self) -> None:
+        if not isfinite(self.start) or not isfinite(self.seconds) or self.seconds <= 0:
+            raise ValueError("Time budget must be finite and positive")
+
+    def progress(self) -> float:
+        return (perf_counter() - self.start) / self.seconds
 
 
 def bottom_left(c: Circuit) -> Circuit:
@@ -64,6 +83,7 @@ def refine(
     *,
     weights: Weights | None = None,
     controller: Annealer | None = None,
+    budget: Budget | None = None,
 ) -> Circuit:
     """Refine a legal initial state. Count rejected proposals against the budget."""
     if steps_per_macro < 1:
@@ -86,10 +106,20 @@ def refine(
     snapshot = layout.copy()
     steps = len(names) * steps_per_macro
     temperature = max(current / len(names) * 0.15, 1e-12)
-    for step in range(steps):
-        fraction = step / steps
+    completed = 0
+    for step in count():
+        fraction = budget.progress() if budget else step / steps
+        if fraction >= 1:
+            break
+        if isinstance(controller, Refreshed) and fraction >= controller.next_refresh:
+            controller.refresh(
+                replace(initial, macros=tuple(layout.values())), fraction
+            )
+            if budget and budget.progress() >= 1:
+                break
         if controller and step % (3 * len(names)) == 0:
-            controller.record(step, steps, len(names), current, best)
+            controller.record(step, steps, len(names), current, best, progress=fraction)
+        completed = step + 1
         guided = False
         name = rng.choice(names)
         a = layout[name]
@@ -111,7 +141,7 @@ def refine(
                 )
             }
             if controller:
-                proposal = controller.redirect(a, initial, fraction)
+                proposal = controller.redirect(a, initial, fraction, layout)
                 if proposal is not None:
                     guided = True
                     changes[name] = proposal
@@ -167,13 +197,20 @@ def refine(
         if current < best:
             best = current
             snapshot = layout.copy()
+    if budget:
+        budget.attempts = completed
     if controller:
-        controller.record(steps, steps, len(names), current, best)
+        controller.record(completed, steps, len(names), current, best, progress=1.0)
     return replace(initial, macros=tuple(snapshot.values()))
 
 
 def solve(
-    c: Circuit, seed: int, algorithm: str = "random", weights: Weights = DEFAULT
+    c: Circuit,
+    seed: int,
+    algorithm: str = "random",
+    weights: Weights = DEFAULT,
+    *,
+    budget: Budget | None = None,
 ) -> Circuit:
     if algorithm not in ALGORITHMS:
         raise ValueError(f"Unknown algorithm {algorithm}")
@@ -183,5 +220,5 @@ def solve(
     if algorithm == "random":
         return initial
     if algorithm == "multi":
-        return refine(initial, seed + 1, False, weights=weights)
-    return refine(initial, seed + 1, anneal=algorithm == "anneal")
+        return refine(initial, seed + 1, False, weights=weights, budget=budget)
+    return refine(initial, seed + 1, anneal=algorithm == "anneal", budget=budget)

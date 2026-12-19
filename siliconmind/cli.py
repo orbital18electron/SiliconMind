@@ -25,6 +25,20 @@ def weight_options(parser: ArgumentParser) -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = ArgumentParser(prog="siliconmind")
     commands = parser.add_subparsers(dest="command", required=True)
+    study_cmd = commands.add_parser(
+        "benchmark-061", help="Compare GASA revisions with matched steps and time"
+    )
+    study_cmd.add_argument("output", type=Path)
+    study_cmd.add_argument(
+        "--checkpoint", type=Path, required=True, help="Original greedy GraphSAGE model"
+    )
+    study_cmd.add_argument(
+        "--ensemble", type=Path, required=True, help="v0.6.1 multi-objective ensemble"
+    )
+    study_cmd.add_argument("--external", type=Path, nargs="+", default=[])
+    study_cmd.add_argument("--sizes", type=int, nargs="+", default=[16, 32, 64, 112])
+    study_cmd.add_argument("--trials", type=int, default=4)
+    study_cmd.add_argument("--ms-per-cell", type=float, default=3)
     exp = commands.add_parser(
         "benchmark-gasa", help="Compare classical, adaptive and guided searches"
     )
@@ -39,6 +53,11 @@ def main(argv: list[str] | None = None) -> None:
     )
     train_cmd.add_argument("source", type=Path)
     train_cmd.add_argument("output", type=Path)
+    train_cmd.add_argument(
+        "--ensemble",
+        action="store_true",
+        help="Train three models from multi-objective labels for GASA v0.6.1",
+    )
     train_cmd.add_argument("--seed", type=int, default=42)
     train_cmd.add_argument("--epochs", type=int, default=150)
     pred = commands.add_parser(
@@ -94,9 +113,15 @@ def main(argv: list[str] | None = None) -> None:
             cmd.add_argument(
                 "--checkpoint", type=Path, help="GraphSAGE weights for GASA"
             )
+        if name == "compare":
+            cmd.add_argument(
+                "--ensemble", type=Path, help="Include GASA v0.6.1 in the plot"
+            )
         if name == "place":
             cmd.add_argument(
-                "--algorithm", choices=(*ALGORITHMS, "gasa"), default="random"
+                "--algorithm",
+                choices=(*ALGORITHMS, "gasa", "gasa-061"),
+                default="random",
             )
 
             cmd.add_argument(
@@ -115,6 +140,19 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
+        if args.command == "benchmark-061":
+            from .study import study
+
+            study(
+                args.output,
+                args.checkpoint,
+                args.ensemble,
+                tuple(args.external),
+                tuple(args.sizes),
+                args.trials,
+                args.ms_per_cell,
+            )
+            return
         if args.command == "benchmark-gasa":
             from .experiment import experiment
 
@@ -129,7 +167,7 @@ def main(argv: list[str] | None = None) -> None:
             return
         if args.command in ("train-sage", "predict-sage"):
             try:
-                from .learning import predict, train
+                from .learning import predict, train, train_ensemble
             except ModuleNotFoundError as exc:
                 if exc.name != "torch":
                     raise
@@ -137,7 +175,8 @@ def main(argv: list[str] | None = None) -> None:
                     "Install the ML extra with python -m pip install -e '.[ml]'"
                 )
             if args.command == "train-sage":
-                train(args.source, args.output, args.seed, args.epochs)
+                trainer = train_ensemble if args.ensemble else train
+                trainer(args.source, args.output, args.seed, args.epochs)
             else:
                 predict(args.source, args.checkpoint, args.output)
             return
@@ -168,10 +207,10 @@ def main(argv: list[str] | None = None) -> None:
         if args.command == "compare":
             from .plot import compare
 
-            compare(c, args.seed, args.output, weights, args.checkpoint)
+            compare(c, args.seed, args.output, weights, args.checkpoint, args.ensemble)
             return
         if args.command == "place":
-            if args.algorithm == "gasa":
+            if args.algorithm in ("gasa", "gasa-061"):
                 import json
 
                 from .gasa import load_guide, optimize
@@ -182,9 +221,16 @@ def main(argv: list[str] | None = None) -> None:
                     parser.error("Use a distinct trace path")
                 if args.output.resolve() == args.checkpoint.resolve():
                     parser.error("Keep the checkpoint separate from placement output")
-                c, controller = optimize(
-                    c, args.seed, load_guide(args.checkpoint), weights
-                )
+                if args.algorithm == "gasa-061":
+                    from .refresh import improved, load_ensemble
+
+                    c, controller = improved(
+                        c, args.seed, load_ensemble(args.checkpoint), weights
+                    )
+                else:
+                    c, controller = optimize(
+                        c, args.seed, load_guide(args.checkpoint), weights
+                    )
                 validate(c)
                 if args.trace:
                     with args.trace.open("x") as stream:

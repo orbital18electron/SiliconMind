@@ -53,6 +53,7 @@ def compare(
     path: Path,
     weights: Weights = DEFAULT,
     checkpoint: Path | None = None,
+    ensemble: Path | None = None,
 ) -> None:
     from .classical import ALGORITHMS, solve
 
@@ -64,7 +65,14 @@ def compare(
         if checkpoint.resolve() == path.resolve():
             raise ValueError("Use a separate plot output")
         results.append(optimize(c, seed, load_guide(checkpoint), weights)[0])
-        titles.append("GASA")
+        titles.append("GASA v0.6")
+    if ensemble is not None:
+        from .refresh import improved, load_ensemble
+
+        if ensemble.resolve() == path.resolve():
+            raise ValueError("Use a separate plot output")
+        results.append(improved(c, seed, load_ensemble(ensemble), weights)[0])
+        titles.append("GASA v0.6.1")
     for result in results:
         validate(result)
     grids = [Grid(result) for result in results]
@@ -230,3 +238,84 @@ def plot_gasa(paired: list[dict[str, float]], path: Path) -> None:
         labelpad=10,
     )
     fig.savefig(path, dpi=145)
+
+
+def plot_revision(rows: list[dict], path: Path) -> None:
+    """Show paired changes on synthetic circuits, separating the two budgets."""
+    from statistics import median
+
+    from matplotlib.ticker import PercentFormatter
+
+    fig = Figure(figsize=(10, 4.2), layout="constrained")
+    axes = fig.subplots(1, 2, sharey=True, sharex=True)
+    methods = ["gasa", "multi", "weighted-sa", "adaptive-sa"]
+    labels = [
+        "GASA v0.6",
+        "Multi-objective greedy",
+        "Weighted annealing",
+        "Adaptive annealing",
+    ]
+    extreme = 0.01
+    for ax, regime, title in zip(
+        axes,
+        ("steps", "time"),
+        ("60 attempts per cell", "Equal wall time"),
+        strict=True,
+    ):
+        cases = {}
+        for r in rows:
+            if (
+                r["regime"] == regime
+                and not r["error"]
+                and not r["case"].startswith("external-")
+            ):
+                cases.setdefault(r["case"], {})[r["method"]] = float(r["score"])
+        for i, method in enumerate(methods):
+            differences = sorted(
+                case["gasa-061"] / case[method] - 1
+                for case in cases.values()
+                if "gasa-061" in case and case.get(method, 0) > 0
+            )
+            if not differences:
+                continue
+            extreme = max(extreme, max(abs(x) for x in differences))
+            ax.scatter(
+                differences,
+                [i + ((k % 7) - 3) * 0.075 for k in range(len(differences))],
+                s=14,
+                alpha=0.7,
+                c=["#087c70" if x < 0 else "#ba562b" for x in differences],
+            )
+            ax.scatter(
+                median(differences),
+                i,
+                marker="D",
+                color="#17314d",
+                edgecolor="white",
+                s=78,
+                zorder=4,
+            )
+        ax.axvline(0, color="#687987", zorder=0)
+        ax.set_title(title, color="#17314d", weight="bold")
+        ax.set_axisbelow(True)
+        ax.grid(axis="x", color="#e2eaee")
+        ax.tick_params(length=0, pad=7)
+        ax.xaxis.set_major_formatter(PercentFormatter(1, 0))
+        ax.spines[:].set_visible(False)
+    axes[0].set(
+        xlim=(-1.08 * extreme, 1.08 * extreme),
+        ylim=(3.5, -0.5),
+        yticks=range(4),
+        yticklabels=labels,
+    )
+    fig.suptitle(
+        "GASA v0.6.1   /   Change in weighted score on synthetic circuits",
+        fontsize=14,
+        color="#17314d",
+    )
+    fig.supxlabel(
+        "← Lower with v0.6.1          ◆  Paired median          Higher with v0.6.1 →",
+        fontsize=11,
+        color="#17314d",
+    )
+    fig.savefig(path, dpi=150)

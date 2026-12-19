@@ -61,11 +61,18 @@ class Annealer:
         return 0.15 / n * 0.001**fraction * self.scale
 
     def record(
-        self, step: int, total: int, n: int, current: float, best: float
+        self,
+        step: int,
+        total: int,
+        n: int,
+        current: float,
+        best: float,
+        *,
+        progress: float | None = None,
     ) -> None:
-        fraction = step / total
+        fraction = step / total if progress is None else progress
         rate = self.accepted / self.uphill if self.uphill else None
-        if self.adaptive and rate is not None and step < total:
+        if self.adaptive and rate is not None and fraction < 1:
             # Speed up cooling when too many worsening moves pass, ease it otherwise.
             target = 0.25 * (1 - fraction)
             self.scale = min(4.0, max(0.25, self.scale * exp(1.5 * (target - rate))))
@@ -84,7 +91,9 @@ class Annealer:
         )
         self.uphill = self.accepted = 0
 
-    def redirect(self, m: Macro, c: Circuit, fraction: float) -> Macro | None:
+    def redirect(
+        self, m: Macro, c: Circuit, fraction: float, layout: dict[str, Macro]
+    ) -> Macro | None:
         from dataclasses import replace
 
         if not self.targets or self.guidance_rng.random() >= 1 - fraction:
@@ -121,6 +130,8 @@ def optimize(
     weights: Weights = DEFAULT,
     variant: str = "gasa",
     steps_per_macro: int = 60,
+    *,
+    budget=None,
 ) -> tuple[Circuit, Annealer]:
     from .classical import refine
 
@@ -140,6 +151,12 @@ def optimize(
         Random(seed + 2), Random(seed + 3), variant in ("gasa", "adaptive-sa"), targets
     )
     result = refine(
-        initial, seed + 1, True, steps_per_macro, weights=weights, controller=controller
+        initial,
+        seed + 1,
+        True,
+        steps_per_macro,
+        weights=weights,
+        controller=controller,
+        budget=budget,
     )
     return result, controller
