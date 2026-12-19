@@ -1,7 +1,7 @@
 # SiliconMind roadmap
 
 - **0.1** — Model circuits, generate synthetic hypergraphs and measure legal random placements.
-- **0.2** — Compare classical placement algorithms on the same seeded inputs.
+- **0.2** — Compare bottom-left, greedy and annealing on identical inputs. See [results](docs/v02.md).
 - **0.3** — Add multi-objective scoring and document its tradeoffs.
 - **0.4** — Build datasets and parse external netlists.
 - **0.5** — Evaluate GraphSAGE representations.
