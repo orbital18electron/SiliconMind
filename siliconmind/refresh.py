@@ -25,7 +25,7 @@ def consensus(moves: list[tuple[float, float]]) -> tuple[float, float, float]:
     return dx, dy, signal / (signal + spread + 0.01)
 
 
-def load_ensemble(path: Path) -> Predictor:
+def load_ensemble(path: Path, *, single: bool = False) -> Predictor:
     try:
         import torch
 
@@ -44,6 +44,8 @@ def load_ensemble(path: Path) -> Predictor:
     ):
         raise ValueError("Expected a three-member multi-objective ensemble")
     models = [decode_model(item, MULTI_TASK) for item in data["members"]]
+    if single:
+        models = models[:1]
     torch.set_num_threads(1)
 
     @torch.inference_mode()
@@ -67,6 +69,9 @@ class Refreshed(Annealer):
     skipped: int = 0
     fallbacks: int = 0
     next_refresh: float = 0
+    probe_limit: int = 6
+    static: bool = False
+    gate: bool = True
 
     def refresh(self, c: Circuit, fraction: float) -> None:
         if self.predictor is None:
@@ -84,7 +89,7 @@ class Refreshed(Annealer):
             )
             self.confidence[m.name] = trust
         self.refreshes += 1
-        self.next_refresh = (int(fraction * 4) + 1) / 4
+        self.next_refresh = 1.0 if self.static else (int(fraction * 4) + 1) / 4
 
     def redirect(
         self, m: Macro, c: Circuit, fraction: float, layout: dict[str, Macro]
@@ -92,14 +97,14 @@ class Refreshed(Annealer):
         rng = self.guidance_rng
         if rng.random() >= 1 - fraction:
             return None
-        if rng.random() >= self.confidence[m.name]:
+        if rng.random() >= self.confidence[m.name] and self.gate:
             self.skipped += 1
             return None
         self.guided += 1
         tx, ty = self.targets[m.name]
         x, y = m.origin
         # Try the prediction first, then sample around partial steps toward it.
-        for i in range(6):
+        for i in range(self.probe_limit):
             self.probes += 1
             alpha = 1.0 if i == 0 else rng.uniform(0.2, 1)
             jitter = 0 if i == 0 else 0.35 * i
@@ -144,12 +149,24 @@ def improved(
     *,
     budget=None,
     steps_per_macro: int = 60,
+    probe_limit: int = 6,
+    static: bool = False,
+    gate: bool = True,
 ) -> tuple[Circuit, Refreshed]:
     from .classical import refine
 
+    if probe_limit < 1:
+        raise ValueError("Expected positive probe limit")
     initial = place(c, seed)
     control = Refreshed(
-        Random(seed + 2), Random(seed + 3), True, {}, predictor=predictor
+        Random(seed + 2),
+        Random(seed + 3),
+        True,
+        {},
+        predictor=predictor,
+        probe_limit=probe_limit,
+        static=static,
+        gate=gate,
     )
     result = refine(
         initial,

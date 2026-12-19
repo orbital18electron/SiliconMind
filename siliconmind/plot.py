@@ -319,3 +319,59 @@ def plot_revision(rows: list[dict], path: Path) -> None:
         color="#17314d",
     )
     fig.savefig(path, dpi=150)
+
+
+def plot_ablation(effects: dict, path: Path) -> None:
+    """Draw paired score improvements with circuit-level uncertainty."""
+    from matplotlib.ticker import PercentFormatter
+
+    names = {
+        "mechanics": "Random targets + retries vs adaptive SA",
+        "guidance": "Full GASA vs random targets + retries",
+        "combined": "Full GASA vs adaptive SA",
+        "retry_random": "Six tries vs one  ·  random targets",
+        "retry_learned": "Six tries vs one  ·  learned targets",
+        "direction": "Learned vs randomized direction",
+        "ungated_guidance": "Learned vs random targets  ·  gate off",
+        "ensemble": "Three models vs one  ·  gate off",
+        "refresh": "Quarterly vs initial predictions",
+        "confidence": "Confidence gate on vs off",
+    }
+    keys = [k for k in names if k in effects]
+    fig = Figure(figsize=(10, 1.7 + 0.48 * len(keys)), layout="constrained")
+    ax = fig.subplots()
+    ax.set_title(
+        "GASA   /   Mean paired score improvement",
+        loc="left",
+        pad=16,
+        color="#132e48",
+        weight="bold",
+        fontsize=14,
+    )
+    ax.axvline(0, color="#66778c", ls="--", lw=1)
+    for i, k in enumerate(keys):
+        value = effects[k]["improvement_pct"]
+        low, high = effects[k]["interval"]
+        color = "#086b68" if i < 3 else "#385e9b"
+        ax.hlines(i, low, high, colors=color, lw=2)
+        ax.scatter(value, i, color=color, s=55, zorder=3)
+        ax.text(
+            1.02,
+            i,
+            f"{value:+.2f}%",
+            transform=ax.get_yaxis_transform(),
+            color=color,
+            va="center",
+            weight="bold",
+        )
+    ax.set_yticks(range(len(keys)), [names[k] for k in keys])
+    ax.set_ylim(len(keys) - 0.5, -0.5)
+    ax.xaxis.set_major_formatter(PercentFormatter(xmax=100, decimals=1))
+    ax.grid(axis="x", alpha=0.15)
+    ax.tick_params(length=0, pad=9)
+    ax.spines[:].set_visible(False)
+    ax.set_xlabel(
+        "Positive favors the first method   •   Lines show 95% bootstrap intervals",
+        labelpad=12,
+    )
+    fig.savefig(path, dpi=150, bbox_inches="tight")

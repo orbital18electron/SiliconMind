@@ -25,6 +25,21 @@ def weight_options(parser: ArgumentParser) -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = ArgumentParser(prog="siliconmind")
     commands = parser.add_subparsers(dest="command", required=True)
+    ab = commands.add_parser(
+        "ablate", help="Separate GASA guidance and search mechanics"
+    )
+    ab.add_argument("output", type=Path)
+    ab.add_argument("--ensemble", type=Path, required=True)
+    ab.add_argument("--external", type=Path, nargs="+", default=[])
+    ab.add_argument("--workers", type=int, default=1)
+    ab.add_argument("--starts", type=int, default=3)
+    ab.add_argument("--trials", type=int, default=4)
+    ab.add_argument("--sizes", type=int, nargs="+", default=[16, 32, 64, 112])
+    ab.add_argument(
+        "--timed",
+        action="store_true",
+        help="Run serial equal-time controls instead of fixed steps",
+    )
     study_cmd = commands.add_parser(
         "benchmark-061", help="Compare GASA revisions with matched steps and time"
     )
@@ -140,6 +155,20 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
+        if args.command == "ablate":
+            from .ablation import ablate
+
+            ablate(
+                args.output,
+                args.ensemble,
+                tuple(args.external),
+                tuple(args.sizes),
+                args.trials,
+                args.starts,
+                args.workers,
+                args.timed,
+            )
+            return
         if args.command == "benchmark-061":
             from .study import study
 
