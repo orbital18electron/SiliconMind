@@ -3,8 +3,10 @@ from pathlib import Path
 
 from .benchmark import benchmark
 from .classical import ALGORITHMS, solve
+from .dataset import build_dataset, verify_dataset
 from .generate import MODES, generate
 from .model import Circuit
+from .netlist import convert
 from .objective import DEFAULT, Grid, check_weights
 from .placement import validate
 
@@ -23,6 +25,38 @@ def weight_options(parser: ArgumentParser) -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = ArgumentParser(prog="siliconmind")
     commands = parser.add_subparsers(dest="command", required=True)
+    net = commands.add_parser(
+        "import-yosys", help="Convert mapped Yosys JSON using LEF dimensions"
+    )
+    net.add_argument("source", type=Path)
+    net.add_argument("output", type=Path)
+    net.add_argument("--lef", type=Path, required=True)
+    net.add_argument("--top", required=True)
+    net.add_argument("--utilization", type=float, default=0.22)
+    verify = commands.add_parser(
+        "verify-dataset",
+        help="Recompute saved placement labels and check file integrity",
+    )
+    verify.add_argument("source", type=Path)
+    ds = commands.add_parser("dataset", help="Create a new labeled dataset directory")
+    ds.add_argument("output", type=Path)
+    ds.add_argument("--sizes", type=int, nargs="+", default=[24, 64, 100])
+    ds.add_argument(
+        "--count",
+        type=int,
+        default=10,
+        help="Synthetic circuits per size and mode, 0 for imports only",
+    )
+    ds.add_argument("--seed", type=int, default=7)
+    ds.add_argument("--placement-seed", type=int, default=42)
+    ds.add_argument("--imports", type=Path, nargs="+", default=[])
+    ds.add_argument(
+        "--methods",
+        choices=ALGORITHMS,
+        nargs="+",
+        default=ALGORITHMS,
+        help="Start with random for score normalization",
+    )
     bench = commands.add_parser(
         "benchmark", help="Compare all placers and write per-run CSV"
     )
@@ -49,6 +83,23 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
+        if args.command == "import-yosys":
+            convert(args.source, args.lef, args.top, args.output, args.utilization)
+            return
+        if args.command == "verify-dataset":
+            verify_dataset(args.source)
+            return
+        if args.command == "dataset":
+            build_dataset(
+                args.output,
+                tuple(args.sizes),
+                args.count,
+                args.seed,
+                args.placement_seed,
+                tuple(args.imports),
+                tuple(args.methods),
+            )
+            return
         if args.command == "benchmark":
             benchmark(args.output, tuple(args.sizes), args.trials, weights)
             return
