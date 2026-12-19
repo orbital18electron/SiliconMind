@@ -5,9 +5,10 @@ from math import exp
 from random import Random
 
 from .model import Circuit, Macro, Net
+from .objective import DEFAULT, Grid, Weights, score
 from .placement import overlaps, place
 
-ALGORITHMS = ("random", "bottom-left", "greedy", "anneal")
+ALGORITHMS = ("random", "bottom-left", "greedy", "anneal", "multi")
 STEPS_PER_MACRO = 60
 
 
@@ -55,7 +56,12 @@ def _cost(net: Net, layout: dict[str, Macro]) -> float:
 
 
 def refine(
-    initial: Circuit, seed: int, anneal: bool, steps_per_macro: int = STEPS_PER_MACRO
+    initial: Circuit,
+    seed: int,
+    anneal: bool,
+    steps_per_macro: int = STEPS_PER_MACRO,
+    *,
+    weights: Weights | None = None,
 ) -> Circuit:
     """Refine a legal initial state. Count rejected proposals against the budget."""
     if steps_per_macro < 1:
@@ -69,6 +75,10 @@ def refine(
             incident[name].append(i)
     costs = [_cost(net, layout) for net in initial.nets]
     current = best = sum(costs)
+    if weights is not None:
+        grid = Grid(initial)
+        reference = grid.metrics()
+        current = best = score(reference, reference, weights)
     snapshot = layout.copy()
     steps = len(names) * steps_per_macro
     temperature = max(current / len(names) * 0.15, 1e-12)
@@ -115,6 +125,18 @@ def refine(
         affected = sorted({i for key in changes for i in incident[key]})
         old = {key: layout[key] for key in changes}
         layout.update(changes)
+        if weights is not None:
+            grid.update(layout, changes, affected)
+            candidate = score(grid.metrics(), reference, weights)
+            if candidate > current + 1e-12:
+                layout.update(old)
+                grid.update(layout, old, affected)
+            else:
+                current = candidate
+                if current < best:
+                    best = current
+                    snapshot = layout.copy()
+            continue
         updated = {i: _cost(initial.nets[i], layout) for i in affected}
         delta = sum(value - costs[i] for i, value in updated.items())
         if delta > 0 and (
@@ -131,7 +153,9 @@ def refine(
     return replace(initial, macros=tuple(snapshot.values()))
 
 
-def solve(c: Circuit, seed: int, algorithm: str = "random") -> Circuit:
+def solve(
+    c: Circuit, seed: int, algorithm: str = "random", weights: Weights = DEFAULT
+) -> Circuit:
     if algorithm not in ALGORITHMS:
         raise ValueError(f"Unknown algorithm {algorithm}")
     if algorithm == "bottom-left":
@@ -139,4 +163,6 @@ def solve(c: Circuit, seed: int, algorithm: str = "random") -> Circuit:
     initial = place(c, seed)
     if algorithm == "random":
         return initial
+    if algorithm == "multi":
+        return refine(initial, seed + 1, False, weights=weights)
     return refine(initial, seed + 1, anneal=algorithm == "anneal")

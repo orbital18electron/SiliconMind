@@ -5,6 +5,7 @@ from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 
 from .model import Circuit
+from .objective import BINS, DEFAULT, Grid, Weights, score
 from .placement import hpwl, net_points, validate
 
 
@@ -46,18 +47,52 @@ def draw(ax: Axes, c: Circuit, labels: bool = True) -> None:
             )
 
 
-def compare(c: Circuit, seed: int, path: Path) -> None:
+def compare(c: Circuit, seed: int, path: Path, weights: Weights = DEFAULT) -> None:
     from .classical import ALGORITHMS, solve
 
-    fig = Figure(figsize=(13, 4), layout="constrained")
-    axes = fig.subplots(1, 4)
-    titles = ["Random", "Bottom-left", "Greedy", "Simulated annealing"]
-    for ax, method, title in zip(axes, ALGORITHMS, titles, strict=True):
-        result = solve(c, seed, method)
+    titles = ["Random", "Bottom-left", "Greedy", "Annealing", "Multi-objective"]
+    results = [solve(c, seed, method, weights) for method in ALGORITHMS]
+    for result in results:
         validate(result)
-        draw(ax, result, labels=False)
-        ax.set(xticks=[], yticks=[])
-        ax.set_title(
-            f"{title}\n{hpwl(result):,g} HPWL", color="#12354a", fontsize=13, pad=10
+    grids = [Grid(result) for result in results]
+    reference = grids[0].metrics()
+    maximum = max(max(g.demand) for g in grids) or 1
+    fig = Figure(figsize=(13, 8.5), layout="constrained")
+    axes = fig.subplots(3, len(results))
+    for j, (title, result, g) in enumerate(zip(titles, results, grids, strict=True)):
+        values = g.metrics()
+        draw(axes[0, j], result, labels=False)
+        axes[0, j].set_title(
+            f"{title}\n{values.hpwl:,.0f} HPWL  ·  {score(values, reference, weights):.3f} score",
+            fontsize=11,
+            color="#15394a",
+            pad=9,
         )
-    fig.savefig(path, dpi=135)
+        for row, (data, palette, limit, label) in enumerate(
+            [
+                (g.demand, "YlOrRd", maximum, f"Hotspots  {values.congestion:.3f}"),
+                (g.fill, "BuGn", 1, f"Imbalance  {values.density:.1%}"),
+            ],
+            1,
+        ):
+            ax = axes[row, j]
+            cells = [data[i : i + BINS] for i in range(0, len(data), BINS)]
+            img = ax.imshow(
+                cells,
+                cmap=palette,
+                vmin=0,
+                vmax=limit,
+                origin="lower",
+                interpolation="nearest",
+                extent=(0, c.width, 0, c.height),
+            )
+            ax.set_title(label, fontsize=11, color="#15394a")
+            if j == len(results) - 1:
+                fig.colorbar(img, ax=axes[row, :], shrink=0.82)
+        for ax in axes[:, j]:
+            ax.set(xticks=[], yticks=[])
+            for spine in ax.spines.values():
+                spine.set_color("#9eb7bc")
+    for row, label in enumerate(["Placement", "Routing demand", "Area occupied"]):
+        axes[row, 0].set_ylabel(label, fontsize=12, labelpad=12)
+    fig.savefig(path, dpi=130)

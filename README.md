@@ -1,8 +1,9 @@
 # SiliconMind
 
-SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.2
+SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.3
 generates synthetic circuits, places rectangular macros on a die, checks legality
-and measures weighted half-perimeter wirelength (HPWL).
+and optimizes weighted half-perimeter wirelength (HPWL), estimated routing
+demand and local area utilization.
 
 ## Run the first experiment
 
@@ -31,22 +32,32 @@ Choose random, clustered or hierarchical connectivity with `--mode`.
 The check command exits with a nonzero status for illegal placements.
 The plot shows connectivity. Routing remains future work.
 
-## Compare classical placers
+## Compare all five placers
 
 ```sh
-siliconmind place runs/input.json runs/greedy.json --algorithm greedy --seed 42
+siliconmind place runs/input.json runs/multi.json --algorithm multi --seed 42
+siliconmind check runs/multi.json
 siliconmind compare runs/input.json runs/comparison.png --seed 42
 siliconmind benchmark runs/results.csv --sizes 24 64 100 --trials 10
 ```
 
-Choose `random` (the v0.1 default), `bottom-left`, `greedy` or `anneal`.
-The comparison uses the same die scale across all four layouts.
+Choose `random` (the original default), `bottom-left`, `greedy`, `anneal` or
+`multi`. Only multi changes its placement decisions with `--weights`.
+The default is 50% HPWL, 30% routing hotspots and 20% density imbalance.
+Try a stronger preference for short connections with this command.
 
-![Four placements of the same hierarchical circuit](docs/comparison.png)
+```sh
+siliconmind place runs/input.json runs/wire.json --algorithm multi --seed 42 --weights 80 15 5
+```
 
-Greedy reduced estimated wirelength by a median 59.63% against random
-on 90 synthetic circuits. See [v0.2 results](docs/v02.md) for the timing,
-tradeoffs and exact experiment settings.
+Pass the same weights to `compare` or `benchmark` to score every method
+under that preference. Compare raw metrics across weight settings.
+The CSV includes seeds, weights, objective components, timing and failures.
+
+![Macro layouts and shared-scale heatmaps for five algorithms](docs/multi.png)
+
+See [v0.3 results and metric definitions](docs/v03.md) and the
+[original v0.2 experiment](docs/v02.md).
 
 ## Development
 

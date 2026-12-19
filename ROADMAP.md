@@ -2,7 +2,7 @@
 
 - **0.1** — Model circuits, generate synthetic hypergraphs and measure legal random placements.
 - **0.2** — Compare bottom-left, greedy and annealing on identical inputs. See [results](docs/v02.md).
-- **0.3** — Add multi-objective scoring and document its tradeoffs.
+- **0.3** — Optimize wirelength, routing demand and density. See [results](docs/v03.md).
 - **0.4** — Build datasets and parse external netlists.
 - **0.5** — Evaluate GraphSAGE representations.
 - **0.6** — Test Graph-Assisted Adaptive Simulated Annealing (GASA) against classical baselines.
