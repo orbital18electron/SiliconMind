@@ -1,5 +1,6 @@
 """Fixed-orientation integer placement heuristics."""
 
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from itertools import count
 from math import exp, isfinite
@@ -16,6 +17,8 @@ from .refresh import Refreshed
 
 ALGORITHMS = ("random", "bottom-left", "greedy", "anneal", "multi")
 STEPS_PER_MACRO = 60
+# A workbench worker can observe snapshots without changing solver RNG streams.
+observer = ContextVar("placement_observer", default=None)
 
 
 @dataclass
@@ -110,6 +113,8 @@ def refine(
     snapshot = layout.copy()
     steps = len(names) * steps_per_macro
     temperature = max(current / len(names) * 0.15, 1e-12)
+    report = observer.get()
+    next_sample = 0.025
     completed = 0
     for step in count():
         fraction = budget.progress() if budget else step / steps
@@ -124,6 +129,9 @@ def refine(
             )
             if budget and budget.progress() >= 1:
                 break
+        if report and fraction >= next_sample:
+            report(step, fraction, best, snapshot)
+            next_sample = fraction + 0.025
         if controller and step % (3 * len(names)) == 0:
             controller.record(step, steps, len(names), current, best, progress=fraction)
         completed = step + 1
@@ -250,6 +258,8 @@ def refine(
         budget.attempts = completed
     if controller:
         controller.record(completed, steps, len(names), current, best, progress=1.0)
+    if report:
+        report(completed, 1, best, snapshot)
     return replace(initial, macros=tuple(snapshot.values()))
 
 

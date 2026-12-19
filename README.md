@@ -1,11 +1,31 @@
 # SiliconMind
 
-SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.6.4
+SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.7.0
 generates synthetic circuits, places rectangular macros on a die, checks legality
 and optimizes weighted half-perimeter wirelength (HPWL), estimated routing
 demand and local area utilization.
 
-## Run the first experiment
+## Open the interactive workbench
+
+Use Python 3.11 and Node.js 22 from the checkout. With a virtual environment
+active, install the local web service and build the Next.js interface once.
+
+```sh
+python -m pip install -e '.[workbench,ml]'
+npm ci --prefix web
+npm --prefix web run build
+siliconmind-web
+```
+
+Open [SiliconMind on localhost](http://127.0.0.1:8070/). Compare two
+placements, inspect cells and heatmaps, follow convergence and export
+results. For classical algorithms alone, install `.[workbench]`. Trained
+checkpoints are local. The [workbench guide](docs/v07.md) explains how
+to enable the neural solvers and reproduce the example.
+
+[![SiliconMind workbench comparing two GASA versions](docs/v07.png)](docs/v07.md)
+
+## Run the first command-line experiment
 
 On macOS with Apple Silicon, use a native ARM64 Python 3.11 installation.
 From the checkout, run these commands in Terminal.

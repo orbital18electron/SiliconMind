@@ -1,0 +1,154 @@
+import json
+from dataclasses import asdict, replace
+
+import pytest
+
+pytest.importorskip("fastapi")
+from fastapi.testclient import TestClient
+
+from siliconmind.generate import generate
+from siliconmind.model import Circuit
+from siliconmind.objective import Grid, score
+from siliconmind.placement import place, validate
+from siliconmind.workbench import create_app
+
+
+@pytest.fixture
+def client(tmp_path):
+    with TestClient(create_app(tmp_path)) as client:
+        yield client
+
+
+DEFAULTS = {
+    "source": "hierarchical",
+    "cells": 10,
+    "design_seed": 18,
+    "seed": 53,
+    "methods": ["adaptive-sa", "indexed-sa"],
+    "mode": "steps",
+    "amount": 9,
+}
+
+
+def compare(client, **kwargs):
+    response = client.post("/api/run", json={**DEFAULTS, **kwargs})
+    assert response.status_code == 200
+    events = [json.loads(line) for line in response.iter_lines()]
+    assert "start" in events[0]
+    assert "done" in events[-1], events[-1]
+    key = events[-1]["done"]
+    saved = client.get("/api/history/" + key).json()
+    assert saved["results"] == [e["result"] for e in events if "result" in e]
+    return saved, events
+
+
+@pytest.mark.parametrize(
+    "methods",
+    [
+        ["adaptive-sa", "indexed-sa"],
+        ["multi", "weighted-sa"],
+        ["anneal", "greedy"],
+        ["random", "bottom-left"],
+    ],
+)
+def test_compare_and_rescore(client, methods):
+    data, events = compare(client, methods=methods)
+    c = generate(10, "hierarchical", 18)
+    ref = Grid(place(c, 53)).metrics()
+    for result in data["results"]:
+        macros = tuple(
+            replace(m, x=x, y=y)
+            for m, (x, y) in zip(c.macros, result["positions"], strict=True)
+        )
+        final = replace(c, macros=macros)
+        validate(final)
+        grid = Grid(final)
+        assert result["fill"] == grid.fill
+        assert result["demand"] == grid.demand
+        assert result["score"] == pytest.approx(score(grid.metrics(), ref))
+        assert result["trace"][-1]["score"] == pytest.approx(result["score"])
+        if methods[0] != "random":
+            assert result["trace"][-1]["step"] == 90
+            assert any("point" in event for event in events)
+    assert client.get("/api/history").json()[0]["id"] == data["id"]
+
+
+def test_limits_and_time(client):
+    assert "gasa-064" not in client.get("/api/info").json()["enabled"]
+    for change in (
+        {"cells": 513},
+        {"mode": "time", "amount": 25},
+        {"methods": ["random", "random"]},
+        {"methods": ["invalid", "indexed-sa"]},
+        {"source": "../x"},
+    ):
+        assert client.post("/api/run", json={**DEFAULTS, **change}).status_code == 422
+    timed, _ = compare(client, mode="time", amount=1)
+    assert all(r["ms"] >= 10 for r in timed["results"])
+    assert client.get("/api/history/unknown").status_code == 404
+
+
+def test_import(client):
+    data = asdict(generate(6, "random", 62))
+    assert (
+        client.post("/api/upload", json={"name": "bad", "source": "{}"}).status_code
+        == 422
+    )
+    res = client.post(
+        "/api/upload", json={"name": "example.json", "source": json.dumps(data)}
+    )
+    key = res.json()["key"]
+    result, _ = compare(client, source=key)
+    assert Circuit.from_dict(result["circuit"]) == generate(6, "random", 62)
+    assert result["name"] == "example.json"
+    cell = {"type": "GATE", "connections": {"A": [5]}}
+    source = {"modules": {"top": {"cells": {"x": cell, "y": cell}}}}
+    res = client.post(
+        "/api/upload",
+        json={
+            "name": "top.json",
+            "source": json.dumps(source),
+            "lef": "MACRO GATE\nSIZE 2 BY 1 ;\nEND GATE",
+            "top": "top",
+        },
+    )
+    assert res.json()["cells"] == 2
+
+
+def test_quality_inspector(tmp_path, client):
+    pytest.importorskip("torch")
+    from siliconmind.objective import DEFAULT
+    from siliconmind.quality import TASK, Quality
+    from siliconmind.sage import FEATURES
+    from siliconmind.workbench import QUALITY
+
+    path = tmp_path / QUALITY
+    path.parent.mkdir()
+    path.write_text(
+        json.dumps(
+            {
+                "task": TASK,
+                "local": False,
+                "features": FEATURES,
+                "objective": DEFAULT,
+                "weights": {k: v.tolist() for k, v in Quality().state_dict().items()},
+            }
+        )
+    )
+    run, _ = compare(client, methods=["gasa-064", "gasa-063"])
+    c = Circuit.from_dict(run["circuit"])
+    result = run["results"][0]
+    placed = tuple(
+        replace(m, x=x, y=y)
+        for m, (x, y) in zip(c.macros, result["positions"], strict=True)
+    )
+    ref = Grid(place(c, DEFAULTS["seed"])).metrics()
+    moves = client.get(f"/api/history/{run['id']}/moves?slot=0&cell=0").json()
+    assert moves and moves == sorted(moves, key=lambda m: m["predicted"])
+    for move in moves:
+        x, y = move["position"]
+        new = replace(c, macros=(replace(placed[0], x=x, y=y), *placed[1:]))
+        validate(new)
+        assert move["actual"] == pytest.approx(
+            score(Grid(new).metrics(), ref) - result["score"]
+        )

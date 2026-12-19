@@ -88,11 +88,19 @@ class Circuit:
 
     @classmethod
     def load(cls, path: Path) -> "Circuit":
-        data = json.loads(path.read_text(encoding="utf8"))
+        return cls.from_dict(json.loads(path.read_text(encoding="utf8")))
+
+    @classmethod
+    def from_dict(cls, source: dict) -> "Circuit":
+        """Read the same hypergraph schema from a placement or saved run."""
+        if not isinstance(source, dict):
+            raise ValueError("Expected a circuit object")  # noqa: TRY004 - same malformed-input contract as load
+        data = source.copy()
         try:
             macros = tuple(Macro(**m) for m in data.pop("macros"))
             nets = []
             for n in data.pop("nets"):
+                n = dict(n)
                 pins = tuple(Pin(**p) for p in n.pop("pins"))
                 nets.append(Net(pins, **n))
             return cls(macros=macros, nets=tuple(nets), **data)
