@@ -6,6 +6,7 @@ from math import exp, isfinite
 from random import Random
 from time import perf_counter
 
+from .efficient import Efficient, SpatialIndex
 from .gasa import Annealer
 from .model import Circuit, Macro, Net
 from .moves import Ranked
@@ -104,6 +105,8 @@ def refine(
         grid = Grid(initial)
         reference = grid.metrics()
         current = best = score(reference, reference, weights)
+    fast = controller if isinstance(controller, Efficient) else None
+    index = SpatialIndex(initial) if fast else None
     snapshot = layout.copy()
     steps = len(names) * steps_per_macro
     temperature = max(current / len(names) * 0.15, 1e-12)
@@ -113,7 +116,7 @@ def refine(
         if fraction >= 1:
             break
         if (
-            isinstance(controller, (Refreshed, Ranked))
+            isinstance(controller, (Refreshed, Ranked, Efficient))
             and fraction >= controller.next_refresh
         ):
             controller.refresh(
@@ -145,7 +148,15 @@ def refine(
                 )
             }
             if controller:
-                if isinstance(controller, Ranked):
+                if fast:
+                    proposal = (
+                        fast.choose(
+                            a, initial, layout, grid, incident, index, step, fraction
+                        )
+                        if fast.model is not None
+                        else None
+                    )
+                elif isinstance(controller, Ranked):
                     proposal = controller.choose(
                         a, initial, layout, grid, incident[name], reference
                     )
@@ -153,7 +164,7 @@ def refine(
                     proposal = controller.redirect(a, initial, fraction, layout)
                 if proposal is not None:
                     guided = True
-                    changes[name] = proposal
+                    changes = {proposal.name: proposal}
         else:
             changes = {
                 name: replace(
@@ -167,7 +178,11 @@ def refine(
                 0 <= m.origin[0] <= initial.width - m.width
                 and 0 <= m.origin[1] <= initial.height - m.height
             )
-            or any(k not in changes and overlaps(m, n) for k, n in layout.items())
+            or (
+                index.blocked(m, changes)
+                if index
+                else any(k not in changes and overlaps(m, n) for k, n in layout.items())
+            )
             for m in changes.values()
         ):
             continue
@@ -182,6 +197,16 @@ def refine(
                 if guided and isinstance(controller, Ranked)
                 else None
             )
+            if fast:
+                # Grid.update replaces footprints. Save their references and the
+                # small numerical arrays so rejection never re-evaluates nets.
+                undo = (
+                    grid.length,
+                    grid.fill.copy(),
+                    grid.demand.copy(),
+                    grid.macros.copy(),
+                    grid.nets.copy(),
+                )
             if cached is None:
                 grid.update(layout, changes, affected)
             candidate = score((cached or grid).metrics(), reference, weights)
@@ -192,9 +217,15 @@ def refine(
             )
             if not accepted:
                 layout.update(old)
-                if cached is None:
+                if fast:
+                    grid.length, grid.fill, grid.demand, grid.macros, grid.nets = undo
+                elif cached is None:
                     grid.update(layout, old, affected)
             else:
+                if fast:
+                    index.commit(old, changes)
+                    if candidate < best:
+                        fast.last_gain = step
                 if cached is not None:
                     grid = cached
                 current = candidate

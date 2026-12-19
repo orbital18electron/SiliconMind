@@ -344,6 +344,20 @@ def plot_ablation(effects: dict, path: Path) -> None:
         "refresh": "Quarterly vs initial predictions",
         "confidence": "Confidence gate on vs off",
     }
+    if "gasa-063" in effects:
+        names = {
+            "gasa-063": "v0.6.3 move ranking",
+            "adaptive-sa": "Adaptive SA",
+            "weighted-sa": "Weighted SA",
+            "multi": "Multi-objective greedy",
+            "indexed-sa": "Indexed adaptive SA",
+            "single-group": "One group per prediction",
+            "always": "Guidance on every relocation",
+            "width-2": "Two candidates",
+            "width-3": "Three candidates",
+            "width-4": "Four candidates",
+        }
+        names = {k: "v0.6.4 vs " + v for k, v in names.items()}
     keys = [k for k in names if k in effects]
     fig = Figure(figsize=(10, 1.7 + 0.48 * len(keys)), layout="constrained")
     ax = fig.subplots()

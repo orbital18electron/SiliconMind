@@ -46,11 +46,15 @@ def main(argv: list[str] | None = None) -> None:
     ab = commands.add_parser(
         "ablate", help="Separate GASA guidance and search mechanics"
     )
-    for experiment in (study, ab):
+    fast = commands.add_parser(
+        "benchmark-064",
+        help="Compare indexed and batched GASA under equal CPU wall time",
+    )
+    fast.add_argument("--quality", type=Path, required=True)
+    fast.set_defaults(timed=True, workers=1)
+    for experiment in (study, ab, fast):
         experiment.add_argument("output", type=Path)
-        experiment.add_argument("--ensemble", type=Path, required=True)
         experiment.add_argument("--external", type=Path, nargs="+", default=[])
-        experiment.add_argument("--workers", type=int, default=1)
         experiment.add_argument("--starts", type=int, default=3)
         experiment.add_argument(
             "--trials", type=int, default=4 if experiment is ab else 2
@@ -58,6 +62,10 @@ def main(argv: list[str] | None = None) -> None:
         experiment.add_argument(
             "--sizes", type=int, nargs="+", default=[16, 32, 64, 112]
         )
+        if experiment is fast:
+            continue
+        experiment.add_argument("--ensemble", type=Path, required=True)
+        experiment.add_argument("--workers", type=int, default=1)
         experiment.add_argument(
             "--timed",
             action="store_true",
@@ -158,7 +166,7 @@ def main(argv: list[str] | None = None) -> None:
         if name == "place":
             cmd.add_argument(
                 "--algorithm",
-                choices=(*ALGORITHMS, "gasa", "gasa-061", "gasa-063"),
+                choices=(*ALGORITHMS, "gasa", "gasa-061", "gasa-063", "gasa-064"),
                 default="random",
             )
 
@@ -185,18 +193,19 @@ def main(argv: list[str] | None = None) -> None:
                 args.source, args.output, args.seed, args.epochs, local=args.local
             )
             return
-        if args.command in ("ablate", "benchmark-063"):
+        if args.command in ("ablate", "benchmark-063", "benchmark-064"):
             from .ablation import ablate
 
             ablate(
                 args.output,
-                args.ensemble,
+                args.quality if args.command == "benchmark-064" else args.ensemble,
                 tuple(args.external),
                 tuple(args.sizes),
                 args.trials,
                 args.starts,
                 args.workers,
                 args.timed,
+                fast=args.command == "benchmark-064",
                 quality=(args.quality, args.local)
                 if args.command == "benchmark-063"
                 else None,
@@ -272,7 +281,7 @@ def main(argv: list[str] | None = None) -> None:
             compare(c, args.seed, args.output, weights, args.checkpoint, args.ensemble)
             return
         if args.command == "place":
-            if args.algorithm in ("gasa", "gasa-061", "gasa-063"):
+            if args.algorithm in ("gasa", "gasa-061", "gasa-063", "gasa-064"):
                 import json
 
                 from .gasa import load_guide, optimize
@@ -283,7 +292,8 @@ def main(argv: list[str] | None = None) -> None:
                     parser.error("Use a distinct trace path")
                 if args.output.resolve() == args.checkpoint.resolve():
                     parser.error("Keep the checkpoint separate from placement output")
-                if args.algorithm == "gasa-063":
+                if args.algorithm in ("gasa-063", "gasa-064"):
+                    from .efficient import efficient
                     from .moves import ranked
                     from .quality import load_quality
 
@@ -291,7 +301,8 @@ def main(argv: list[str] | None = None) -> None:
                         parser.error(
                             "Move quality requires the default objective weights"
                         )
-                    c, controller = ranked(c, args.seed, load_quality(args.checkpoint))
+                    search = ranked if args.algorithm == "gasa-063" else efficient
+                    c, controller = search(c, args.seed, load_quality(args.checkpoint))
                 elif args.algorithm == "gasa-061":
                     from .refresh import improved, load_ensemble
 

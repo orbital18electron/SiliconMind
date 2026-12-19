@@ -216,3 +216,29 @@ def predictor(model, c):
         return (model.head(inputs).flatten() / len(index)).tolist()
 
     return predict
+
+
+@torch.inference_mode()
+def batch_predictor(model, c):
+    """Score variable-length groups with one call to the trained head."""
+    embeddings = model.encode(graph(c))
+    index = {m.name: i for i, m in enumerate(c.macros)}
+
+    @torch.inference_mode()
+    def predict(groups):
+        ids = []
+        inputs = []
+        for name, rows in groups:
+            ids.extend([index[name]] * len(rows))
+            inputs.extend(rows)
+        h = embeddings.index_select(0, torch.tensor(ids, dtype=torch.long))
+        x = torch.cat((h, torch.tensor(inputs, dtype=torch.float32)), dim=1)
+        values = (model.head(x).flatten() / len(index)).tolist()
+        start = 0
+        results = []
+        for _, rows in groups:
+            results.append(values[start : start + len(rows)])
+            start += len(rows)
+        return results
+
+    return predict

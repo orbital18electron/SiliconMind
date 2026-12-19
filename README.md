@@ -1,6 +1,6 @@
 # SiliconMind
 
-SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.6.3
+SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.6.4
 generates synthetic circuits, places rectangular macros on a die, checks legality
 and optimizes weighted half-perimeter wirelength (HPWL), estimated routing
 demand and local area utilization.
@@ -142,6 +142,21 @@ siliconmind place runs/input.json runs/ranked.json --algorithm gasa-063 --seed 4
 See the [move quality study](docs/v063.md) for training targets, a worked
 example and comparisons with displacement GASA, classical searches, a
 feature-only model and exact candidate scoring.
+
+## Compare solvers under equal runtime
+
+Version 0.6.4 reuses the v0.6.3 checkpoint. It indexes occupied space,
+batches predictions across cells and adjusts how often it uses the network
+and how many alternatives it considers. The placement command uses a fixed
+step count. The benchmark runs each method separately with a wall-clock limit.
+
+```sh
+siliconmind place runs/input.json runs/efficient.json --algorithm gasa-064 --seed 42 --checkpoint runs/quality/quality.json --trace runs/efficient-trace.json
+siliconmind benchmark-064 runs/efficiency --quality runs/quality/quality.json
+```
+
+See the [runtime study](docs/v064.md) for the indexed classical control,
+candidate-count experiments and mapped circuit results.
 
 ## Development
 

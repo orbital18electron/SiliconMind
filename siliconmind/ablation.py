@@ -9,6 +9,7 @@ from random import Random
 from time import perf_counter
 
 from .classical import STEPS_PER_MACRO, Budget, solve
+from .efficient import efficient
 from .gasa import optimize
 from .generate import MODES, generate
 from .model import Circuit
@@ -19,6 +20,27 @@ from .placement import place, validate
 from .refresh import Predictor, improved, load_ensemble
 from .study import FIELDS
 
+FAST_OPTIONS = {
+    "gasa-064": {},
+    "indexed-sa": {},
+    "single-group": {"batch_size": 1},
+    "always": {"selective": False},
+    **{f"width-{n}": {"fixed_width": n} for n in (2, 3, 4)},
+}
+FAST_METHODS = (
+    "gasa-064",
+    "gasa-063",
+    "adaptive-sa",
+    "weighted-sa",
+    "multi",
+    "indexed-sa",
+    "single-group",
+    "always",
+    "width-2",
+    "width-3",
+    "width-4",
+)
+FAST_FIELDS = ["batches", "stale", "groups_2", "groups_3", "groups_4"]
 QUALITY_METHODS = (
     "gasa-063",
     "full",
@@ -90,8 +112,18 @@ def run(c, seed, method, ensemble, single, budget=None):
     )
 
 
-def initialize(path, warm, quality=None):
+def initialize(path, warm, quality=None, fast=False):
     global ensemble, single, models
+    if fast:
+        from .quality import batch_predictor, load_quality, predictor
+
+        model = load_quality(path)
+        models = {"gasa-063": model}
+        ensemble = single = None
+        group = (warm.macros[0].name, [[0.0] * 14] * 4)
+        predictor(model, warm)(*group)
+        batch_predictor(model, warm)([group] * 4)
+        return
     ensemble = load_ensemble(path)
     ensemble(warm)
     models = {}
@@ -111,16 +143,21 @@ def initialize(path, warm, quality=None):
 
 
 def paired(job):
-    name, c, seed, timed = job
+    name, c, seed, timed, methods = job
     ref = Grid(place(c, seed)).metrics()
-    methods = list(QUALITY_METHODS if models else (TIMED if timed else METHODS))
+    methods = list(methods)
     Random(seed).shuffle(methods)
     n = len(c.macros)
     rows = []
     for method in methods:
         start = perf_counter()
         budget = Budget(start, 0.003 * n) if timed else None
-        if method in ("local", "gasa-063", "first", "exact"):
+        if method in FAST_OPTIONS:
+            model = None if method == "indexed-sa" else models["gasa-063"]
+            result, control = efficient(
+                c, seed, model, budget=budget, **FAST_OPTIONS[method]
+            )
+        elif method in ("local", "gasa-063", "first", "exact"):
             result, control = ranked(c, seed, models.get(method), method, budget=budget)
         elif method == "multi":
             result, control = solve(c, seed, method, budget=budget), None
@@ -155,6 +192,13 @@ def paired(job):
             row[key] = getattr(control, key, 0)
         if models:
             row["alternatives"] = getattr(control, "alternatives", 0)
+        if "gasa-064" in methods:
+            row.update(
+                batches=getattr(control, "batches", None),
+                stale=getattr(control, "stale", None),
+            )
+            for width in (2, 3, 4):
+                row[f"groups_{width}"] = getattr(control, "widths", {}).get(width)
         rows.append(row)
     return rows
 
@@ -170,6 +214,7 @@ def ablate(
     timed=False,
     *,
     quality=None,
+    fast=False,
 ):
     if (
         not sizes
@@ -182,42 +227,55 @@ def ablate(
         )
     if timed and workers != 1:
         raise ValueError("Run timed experiments serially")
+    if fast and (quality or not timed):
+        raise ValueError("Use the timed protocol and one move quality model")
+    methods = (
+        FAST_METHODS
+        if fast
+        else QUALITY_METHODS
+        if quality
+        else TIMED
+        if timed
+        else METHODS
+    )
     designs = []
     for n in sizes:
         for mode in MODES:
             for _ in range(trials):
-                seed = (63001 if quality else 61001) + len(designs)
+                seed = (63001 if quality or fast else 61001) + len(designs)
                 designs.append((f"{mode}-{n}-{seed}", generate(n, mode, seed)))
     designs.extend((f"external-{i}", Circuit.load(p)) for i, p in enumerate(external))
     if len({(c.width, c.height, c.macros, c.nets) for _, c in designs}) != len(designs):
         raise ValueError("Duplicate study circuits")
     jobs = [
-        (name, c, 901 + i + j * len(designs), timed)
+        (name, c, 901 + i + j * len(designs), timed, methods)
         for j in range(starts)
         for i, (name, c) in enumerate(designs)
     ]
     output.mkdir(parents=True, exist_ok=False)
     settings = {
-        "ensemble": digest(path),
+        ("quality" if fast else "ensemble"): digest(path),
         "external": [(p.parent.name, digest(p)) for p in external],
         "trials": trials,
         "starts": starts,
         "sizes": sizes,
         "workers": workers,
         "timed": timed,
-        "methods": TIMED if timed else METHODS,
+        "methods": methods,
     }
     if quality:
         settings.update(
             quality=digest(quality[0]),
             local=digest(quality[1]),
-            methods=QUALITY_METHODS,
         )
     (output / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
-    args = (path, place(designs[0][1], 901), quality)
+    args = (path, place(designs[0][1], 901), quality, fast)
     with (output / "results.csv").open("w", newline="") as f:
         writer = csv.DictWriter(
-            f, fieldnames=FIELDS + (["alternatives"] if quality else [])
+            f,
+            fieldnames=FIELDS
+            + (["alternatives"] if quality or fast else [])
+            + (FAST_FIELDS if fast else []),
         )
         writer.writeheader()
         if workers == 1:

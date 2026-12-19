@@ -88,12 +88,15 @@ def summarize(output):
         }
         if not subset:
             continue
+        comparisons = CONTRASTS
+        if "gasa-064" in methods:
+            comparisons = {m: (m, "gasa-064") for m in methods if m != "gasa-064"}
         contrasts = {
             k: effect(subset, a, b, bootstrap=label == "synthetic")
-            for k, (a, b) in CONTRASTS.items()
+            for k, (a, b) in comparisons.items()
             if a in methods
             and b in methods
-            and (b == "gasa-063" or "quality" not in settings)
+            and (b in ("gasa-063", "gasa-064") or "quality" not in settings)
         }
         metrics = {}
         for method in methods:
