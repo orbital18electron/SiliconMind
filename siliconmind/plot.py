@@ -47,17 +47,30 @@ def draw(ax: Axes, c: Circuit, labels: bool = True) -> None:
             )
 
 
-def compare(c: Circuit, seed: int, path: Path, weights: Weights = DEFAULT) -> None:
+def compare(
+    c: Circuit,
+    seed: int,
+    path: Path,
+    weights: Weights = DEFAULT,
+    checkpoint: Path | None = None,
+) -> None:
     from .classical import ALGORITHMS, solve
 
     titles = ["Random", "Bottom-left", "Greedy", "Annealing", "Multi-objective"]
     results = [solve(c, seed, method, weights) for method in ALGORITHMS]
+    if checkpoint is not None:
+        from .gasa import load_guide, optimize
+
+        if checkpoint.resolve() == path.resolve():
+            raise ValueError("Use a separate plot output")
+        results.append(optimize(c, seed, load_guide(checkpoint), weights)[0])
+        titles.append("GASA")
     for result in results:
         validate(result)
     grids = [Grid(result) for result in results]
     reference = grids[0].metrics()
     maximum = max(max(g.demand) for g in grids) or 1
-    fig = Figure(figsize=(13, 8.5), layout="constrained")
+    fig = Figure(figsize=(2.6 * len(results), 8.5), layout="constrained")
     axes = fig.subplots(3, len(results))
     for j, (title, result, g) in enumerate(zip(titles, results, grids, strict=True)):
         values = g.metrics()
@@ -160,5 +173,60 @@ def plot_learning(report: dict, path: Path) -> None:
         f"SiliconMind   /   Seed {report['seed']}     ·     Lower is better",
         color=ink,
         fontsize=13,
+    )
+    fig.savefig(path, dpi=145)
+
+
+def plot_gasa(paired: list[dict[str, float]], path: Path) -> None:
+    """Paired percentage changes, one mark per complete case."""
+    from statistics import median
+
+    from matplotlib.ticker import PercentFormatter
+
+    comparisons = [
+        ("multi", "Multi-objective greedy"),
+        ("weighted-sa", "Fixed weighted annealing"),
+        ("adaptive-sa", "Adaptive, no guidance"),
+        ("guided-sa", "Guidance, fixed cooling"),
+    ]
+    fig = Figure(figsize=(9, 3.9), layout="constrained")
+    ax = fig.subplots()
+    ax.axvline(0, color="#466076", lw=1)
+    for i, (method, _label) in enumerate(comparisons):
+        values = sorted(s["gasa"] / s[method] - 1 for s in paired if s[method] > 0)
+        if not values:
+            continue
+        ys = [i + (j % 5 - 2) * 0.085 for j in range(len(values))]
+        ax.scatter(
+            values,
+            ys,
+            s=25,
+            c=["#007B73" if x < 0 else "#C86432" for x in values],
+            alpha=0.78,
+        )
+        ax.scatter(
+            median(values),
+            i,
+            s=85,
+            marker="D",
+            color="#152e46",
+            edgecolor="white",
+            zorder=4,
+        )
+    ax.set_yticks(range(len(comparisons)), [label for _, label in comparisons])
+    ax.set_ylim(len(comparisons) - 0.5, -0.5)
+    limit = max(abs(x) for x in ax.get_xlim())
+    ax.set_xlim(-limit, limit)
+    ax.xaxis.set_major_formatter(PercentFormatter(1, 0))
+    ax.set_axisbelow(True)
+    ax.grid(axis="x", color="#e1e9ef")
+    ax.spines[:].set_visible(False)
+    ax.tick_params(length=0, pad=7)
+    ax.set_title(
+        "Change in weighted score with GASA", loc="left", weight="bold", pad=12
+    )
+    ax.set_xlabel(
+        "← GASA lower                      Diamond = median                      GASA higher →",
+        labelpad=10,
     )
     fig.savefig(path, dpi=145)

@@ -4,6 +4,7 @@ from dataclasses import replace
 from math import exp
 from random import Random
 
+from .gasa import Annealer
 from .model import Circuit, Macro, Net
 from .objective import DEFAULT, Grid, Weights, score
 from .placement import overlaps, place
@@ -62,10 +63,13 @@ def refine(
     steps_per_macro: int = STEPS_PER_MACRO,
     *,
     weights: Weights | None = None,
+    controller: Annealer | None = None,
 ) -> Circuit:
     """Refine a legal initial state. Count rejected proposals against the budget."""
     if steps_per_macro < 1:
         raise ValueError("Expected positive steps per macro")
+    if controller is not None and (not anneal or weights is None):
+        raise ValueError("Controller requires weighted annealing")
     rng = Random(seed)
     layout = {m.name: m for m in initial.macros}
     names = list(layout)
@@ -84,6 +88,9 @@ def refine(
     temperature = max(current / len(names) * 0.15, 1e-12)
     for step in range(steps):
         fraction = step / steps
+        if controller and step % (3 * len(names)) == 0:
+            controller.record(step, steps, len(names), current, best)
+        guided = False
         name = rng.choice(names)
         a = layout[name]
         x, y = a.origin
@@ -103,6 +110,11 @@ def refine(
                     y=rng.randint(0, initial.height - a.height),
                 )
             }
+            if controller:
+                proposal = controller.redirect(a, initial, fraction)
+                if proposal is not None:
+                    guided = True
+                    changes[name] = proposal
         else:
             changes = {
                 name: replace(
@@ -128,7 +140,12 @@ def refine(
         if weights is not None:
             grid.update(layout, changes, affected)
             candidate = score(grid.metrics(), reference, weights)
-            if candidate > current + 1e-12:
+            accepted = (
+                controller.accept(candidate - current, fraction, len(names), guided)
+                if controller
+                else candidate <= current + 1e-12
+            )
+            if not accepted:
                 layout.update(old)
                 grid.update(layout, old, affected)
             else:
@@ -150,6 +167,8 @@ def refine(
         if current < best:
             best = current
             snapshot = layout.copy()
+    if controller:
+        controller.record(steps, steps, len(names), current, best)
     return replace(initial, macros=tuple(snapshot.values()))
 
 

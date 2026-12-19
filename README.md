@@ -1,6 +1,6 @@
 # SiliconMind
 
-SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.5
+SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.6
 generates synthetic circuits, places rectangular macros on a die, checks legality
 and optimizes weighted half-perimeter wirelength (HPWL), estimated routing
 demand and local area utilization.
@@ -83,6 +83,21 @@ siliconmind predict-sage runs/training/hierarchical-24-16/random.json runs/model
 The predictions file contains 32-dimensional cell embeddings and suggested
 movements in fractions of the die dimensions. It must be checked for legality
 before using any moves. See the [training walkthrough and results](docs/v05.md).
+
+## Run graph-assisted adaptive simulated annealing
+
+With the model from the previous step, run a placement or a paired benchmark.
+Use new output paths for the trace and benchmark.
+
+```sh
+siliconmind place runs/input.json runs/gasa.json --algorithm gasa --seed 42 --checkpoint runs/model/sage.json --trace runs/trace.json
+siliconmind compare runs/input.json runs/placements.png --seed 42 --checkpoint runs/model/sage.json
+siliconmind benchmark-gasa runs/comparison-v06 --checkpoint runs/model/sage.json
+```
+
+The v0.6 benchmark includes all five classical methods, GASA and three
+controls. [Read the algorithm and results](docs/v06.md) before choosing
+a solver. Graph guidance had mixed results in the first experiment.
 
 ## Development
 

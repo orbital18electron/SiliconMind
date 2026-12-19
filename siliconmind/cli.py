@@ -18,13 +18,22 @@ def weight_options(parser: ArgumentParser) -> None:
         nargs=3,
         metavar=("HPWL", "CONGESTION", "DENSITY"),
         default=DEFAULT,
-        help="Relative weights for multi and comparison scores (default 0.5 0.3 0.2)",
+        help="Relative weights for multi, GASA and comparison scores (default 0.5 0.3 0.2)",
     )
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = ArgumentParser(prog="siliconmind")
     commands = parser.add_subparsers(dest="command", required=True)
+    exp = commands.add_parser(
+        "benchmark-gasa", help="Compare classical, adaptive and guided searches"
+    )
+    exp.add_argument("output", type=Path)
+    exp.add_argument("--checkpoint", type=Path, required=True)
+    exp.add_argument("--sizes", nargs="+", type=int, default=[24, 64, 100])
+    exp.add_argument("--trials", type=int, default=3)
+    exp.add_argument("--external", nargs="+", type=Path, default=[])
+    weight_options(exp)
     train_cmd = commands.add_parser(
         "train-sage", help="Learn normalized cell movements from the v0.4 dataset"
     )
@@ -82,8 +91,17 @@ def main(argv: list[str] | None = None) -> None:
         cmd = commands.add_parser(name)
         if name in ("place", "compare"):
             weight_options(cmd)
+            cmd.add_argument(
+                "--checkpoint", type=Path, help="GraphSAGE weights for GASA"
+            )
         if name == "place":
-            cmd.add_argument("--algorithm", choices=ALGORITHMS, default="random")
+            cmd.add_argument(
+                "--algorithm", choices=(*ALGORITHMS, "gasa"), default="random"
+            )
+
+            cmd.add_argument(
+                "--trace", type=Path, help="New JSON file for GASA history"
+            )
         if name == "generate":
             cmd.add_argument("--macros", type=int, default=24)
             cmd.add_argument("--mode", choices=MODES, default="hierarchical")
@@ -97,6 +115,18 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
+        if args.command == "benchmark-gasa":
+            from .experiment import experiment
+
+            experiment(
+                args.output,
+                args.checkpoint,
+                tuple(args.sizes),
+                args.trials,
+                tuple(args.external),
+                weights,
+            )
+            return
         if args.command in ("train-sage", "predict-sage"):
             try:
                 from .learning import predict, train
@@ -138,10 +168,34 @@ def main(argv: list[str] | None = None) -> None:
         if args.command == "compare":
             from .plot import compare
 
-            compare(c, args.seed, args.output, weights)
+            compare(c, args.seed, args.output, weights, args.checkpoint)
             return
         if args.command == "place":
-            c = solve(c, args.seed, args.algorithm, weights)
+            if args.algorithm == "gasa":
+                import json
+
+                from .gasa import load_guide, optimize
+
+                if not args.checkpoint:
+                    parser.error("GASA requires --checkpoint")
+                if args.trace and args.trace.resolve() == args.output.resolve():
+                    parser.error("Use a distinct trace path")
+                if args.output.resolve() == args.checkpoint.resolve():
+                    parser.error("Keep the checkpoint separate from placement output")
+                c, controller = optimize(
+                    c, args.seed, load_guide(args.checkpoint), weights
+                )
+                validate(c)
+                if args.trace:
+                    with args.trace.open("x") as stream:
+                        json.dump(controller.history, stream, indent=2)
+                print(
+                    f"Guided: {controller.guided} proposed, {controller.guided_legal} legal, {controller.guided_accepted} accepted"
+                )
+            else:
+                if args.trace or args.checkpoint:
+                    parser.error("--trace and --checkpoint require --algorithm gasa")
+                c = solve(c, args.seed, args.algorithm, weights)
         validate(c)
         if args.command == "place":
             c.save(args.output)
