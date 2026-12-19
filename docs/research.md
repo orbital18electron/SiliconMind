@@ -22,12 +22,12 @@ draw globally. Hierarchical nets choose groups of four, sixteen or all macros
 with probabilities 0.5, 0.25 and 0.25. Groups follow macro order. Singleton
 tails fall back to global sampling. Small designs can collapse these levels.
 
-Placement starts over from scratch in descending area order. Each macro gets
+For the random baseline, placement starts over from scratch in descending area order. Each macro gets
 500 uniformly sampled integer origins within the die. Touching edges are legal.
 A failed search can miss feasible packings. Legality checking is quadratic in
 macro count. Orientation is fixed. No blockages, halos or fixed terminals yet.
 
-## Next comparison
+## Comparison protocol
 
 Freeze input JSON and record the revision, Python version and both seeds. Compare
 a classical placer against the random baseline on identical inputs. Report

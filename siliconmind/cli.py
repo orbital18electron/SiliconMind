@@ -1,16 +1,26 @@
 from argparse import ArgumentParser
 from pathlib import Path
 
+from .benchmark import benchmark
+from .classical import ALGORITHMS, solve
 from .generate import MODES, generate
 from .model import Circuit
-from .placement import hpwl, place, validate
+from .placement import hpwl, validate
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = ArgumentParser(prog="siliconmind")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("generate", "place", "check", "plot"):
+    bench = commands.add_parser(
+        "benchmark", help="Compare all placers and write per-run CSV"
+    )
+    bench.add_argument("output", type=Path)
+    bench.add_argument("--sizes", nargs="+", type=int, default=[24, 64, 100])
+    bench.add_argument("--trials", type=int, default=10)
+    for name in ("generate", "place", "check", "plot", "compare"):
         cmd = commands.add_parser(name)
+        if name == "place":
+            cmd.add_argument("--algorithm", choices=ALGORITHMS, default="random")
         if name == "generate":
             cmd.add_argument("--macros", type=int, default=24)
             cmd.add_argument("--mode", choices=MODES, default="hierarchical")
@@ -18,16 +28,24 @@ def main(argv: list[str] | None = None) -> None:
             cmd.add_argument("source", type=Path)
         if name != "check":
             cmd.add_argument("output", type=Path)
-        if name in ("generate", "place"):
+        if name in ("generate", "place", "compare"):
             cmd.add_argument("--seed", type=int, required=True)
     args = parser.parse_args(argv)
     try:
+        if args.command == "benchmark":
+            benchmark(args.output, tuple(args.sizes), args.trials)
+            return
         if args.command == "generate":
             generate(args.macros, args.mode, args.seed).save(args.output)
             return
         c = Circuit.load(args.source)
+        if args.command == "compare":
+            from .plot import compare
+
+            compare(c, args.seed, args.output)
+            return
         if args.command == "place":
-            c = place(c, args.seed)
+            c = solve(c, args.seed, args.algorithm)
         validate(c)
         if args.command == "place":
             c.save(args.output)

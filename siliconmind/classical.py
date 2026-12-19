@@ -1,0 +1,142 @@
+"""Fixed-orientation integer placement heuristics."""
+
+from dataclasses import replace
+from math import exp
+from random import Random
+
+from .model import Circuit, Macro, Net
+from .placement import overlaps, place
+
+ALGORITHMS = ("random", "bottom-left", "greedy", "anneal")
+STEPS_PER_MACRO = 60
+
+
+def bottom_left(c: Circuit) -> Circuit:
+    """Pack by decreasing area, minimizing (y,x) over legal origins."""
+    placed: dict[str, Macro] = {}
+    edges = {0}
+    for m in sorted(c.macros, key=lambda m: -m.width * m.height):
+        best = None
+        # A left-stable origin touches the die or a previously placed right edge.
+        for x in sorted(edges):
+            if x + m.width > c.width:
+                break
+            spans = sorted(
+                (b.origin[1], b.height)
+                for b in placed.values()
+                if x < b.origin[0] + b.width and b.origin[0] < x + m.width
+            )
+            y = 0
+            for start, height in spans:
+                if y + m.height <= start:
+                    break
+                y = max(y, start + height)
+            if y + m.height <= c.height and (best is None or (y, x) < best):
+                best = y, x
+                if y == 0:
+                    break
+        if best is None:
+            raise ValueError(f"Bottom-left could not fit {m.name}")
+        y, x = best
+        placed[m.name] = replace(m, x=x, y=y)
+        edges.add(x + m.width)
+    return replace(c, macros=tuple(placed[m.name] for m in c.macros))
+
+
+def _cost(net: Net, layout: dict[str, Macro]) -> float:
+    xs, ys = zip(
+        *(
+            (layout[p.macro].origin[0] + p.dx, layout[p.macro].origin[1] + p.dy)
+            for p in net.pins
+        ),
+        strict=True,
+    )
+    return net.weight * (max(xs) - min(xs) + max(ys) - min(ys))
+
+
+def refine(
+    initial: Circuit, seed: int, anneal: bool, steps_per_macro: int = STEPS_PER_MACRO
+) -> Circuit:
+    """Refine a legal initial state. Count rejected proposals against the budget."""
+    if steps_per_macro < 1:
+        raise ValueError("Expected positive steps per macro")
+    rng = Random(seed)
+    layout = {m.name: m for m in initial.macros}
+    names = list(layout)
+    incident: dict[str, list[int]] = {name: [] for name in names}
+    for i, net in enumerate(initial.nets):
+        for name in {p.macro for p in net.pins}:
+            incident[name].append(i)
+    costs = [_cost(net, layout) for net in initial.nets]
+    current = best = sum(costs)
+    snapshot = layout.copy()
+    steps = len(names) * steps_per_macro
+    temperature = max(current / len(names) * 0.15, 1e-12)
+    for step in range(steps):
+        fraction = step / steps
+        name = rng.choice(names)
+        a = layout[name]
+        x, y = a.origin
+        # Exchange origins, sample the die, or nudge within one macro footprint.
+        kind = rng.random()
+        if kind < 0.3 and len(names) > 1:
+            other = rng.choice(names)
+            if other == name:
+                continue
+            b = layout[other]
+            changes = {name: replace(a, x=b.x, y=b.y), other: replace(b, x=x, y=y)}
+        elif kind < 0.5:
+            changes = {
+                name: replace(
+                    a,
+                    x=rng.randint(0, initial.width - a.width),
+                    y=rng.randint(0, initial.height - a.height),
+                )
+            }
+        else:
+            changes = {
+                name: replace(
+                    a,
+                    x=x + rng.randint(-a.width, a.width),
+                    y=y + rng.randint(-a.height, a.height),
+                )
+            }
+        if any(
+            not (
+                0 <= m.origin[0] <= initial.width - m.width
+                and 0 <= m.origin[1] <= initial.height - m.height
+            )
+            or any(k not in changes and overlaps(m, n) for k, n in layout.items())
+            for m in changes.values()
+        ):
+            continue
+        if len(changes) == 2 and overlaps(*changes.values()):
+            continue
+        affected = sorted({i for key in changes for i in incident[key]})
+        old = {key: layout[key] for key in changes}
+        layout.update(changes)
+        updated = {i: _cost(initial.nets[i], layout) for i in affected}
+        delta = sum(value - costs[i] for i, value in updated.items())
+        if delta > 0 and (
+            not anneal or rng.random() >= exp(-delta / (temperature * 0.001**fraction))
+        ):
+            layout.update(old)
+            continue
+        for i, value in updated.items():
+            costs[i] = value
+        current += delta
+        if current < best:
+            best = current
+            snapshot = layout.copy()
+    return replace(initial, macros=tuple(snapshot.values()))
+
+
+def solve(c: Circuit, seed: int, algorithm: str = "random") -> Circuit:
+    if algorithm not in ALGORITHMS:
+        raise ValueError(f"Unknown algorithm {algorithm}")
+    if algorithm == "bottom-left":
+        return bottom_left(c)
+    initial = place(c, seed)
+    if algorithm == "random":
+        return initial
+    return refine(initial, seed + 1, anneal=algorithm == "anneal")
