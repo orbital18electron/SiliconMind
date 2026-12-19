@@ -8,6 +8,7 @@
 - **0.6** — Evaluate Graph-Assisted Adaptive Simulated Annealing (GASA). See [results](docs/v06.md).
 - **0.6.1** — Refresh predictions, screen guided moves for legality and compare both GASA versions under matched budgets. See [study](docs/v061.md).
 - **0.6.2** — Separate the contributions of learned targets, retries, confidence, refreshes and ensemble size. See [ablations](docs/v062.md).
+- **0.6.3** — Learn to rank legal moves with GraphSAGE and compare with direct scoring. See [results](docs/v063.md).
 - **0.7** — Build a FastAPI and Next.js experiment workbench.
 - **0.8** — Integrate OpenROAD.
 - **0.9** — Run benchmarks and ablation studies.

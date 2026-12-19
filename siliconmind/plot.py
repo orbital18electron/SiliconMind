@@ -326,6 +326,13 @@ def plot_ablation(effects: dict, path: Path) -> None:
     from matplotlib.ticker import PercentFormatter
 
     names = {
+        "full": "Move ranking vs displacement GASA",
+        "adaptive-sa": "Move ranking vs adaptive SA",
+        "weighted-sa": "Move ranking vs weighted SA",
+        "multi": "Move ranking vs multi-objective greedy",
+        "first": "Move ranking vs first legal candidate",
+        "local": "Move ranking vs feature-only model",
+        "exact": "Move ranking vs exact scoring",
         "mechanics": "Random targets + retries vs adaptive SA",
         "guidance": "Full GASA vs random targets + retries",
         "combined": "Full GASA vs adaptive SA",

@@ -8,6 +8,7 @@ from time import perf_counter
 
 from .gasa import Annealer
 from .model import Circuit, Macro, Net
+from .moves import Ranked
 from .objective import DEFAULT, Grid, Weights, score
 from .placement import overlaps, place
 from .refresh import Refreshed
@@ -111,7 +112,10 @@ def refine(
         fraction = budget.progress() if budget else step / steps
         if fraction >= 1:
             break
-        if isinstance(controller, Refreshed) and fraction >= controller.next_refresh:
+        if (
+            isinstance(controller, (Refreshed, Ranked))
+            and fraction >= controller.next_refresh
+        ):
             controller.refresh(
                 replace(initial, macros=tuple(layout.values())), fraction
             )
@@ -141,7 +145,12 @@ def refine(
                 )
             }
             if controller:
-                proposal = controller.redirect(a, initial, fraction, layout)
+                if isinstance(controller, Ranked):
+                    proposal = controller.choose(
+                        a, initial, layout, grid, incident[name], reference
+                    )
+                else:
+                    proposal = controller.redirect(a, initial, fraction, layout)
                 if proposal is not None:
                     guided = True
                     changes[name] = proposal
@@ -168,8 +177,14 @@ def refine(
         old = {key: layout[key] for key in changes}
         layout.update(changes)
         if weights is not None:
-            grid.update(layout, changes, affected)
-            candidate = score(grid.metrics(), reference, weights)
+            cached = (
+                controller.exact_grid
+                if guided and isinstance(controller, Ranked)
+                else None
+            )
+            if cached is None:
+                grid.update(layout, changes, affected)
+            candidate = score((cached or grid).metrics(), reference, weights)
             accepted = (
                 controller.accept(candidate - current, fraction, len(names), guided)
                 if controller
@@ -177,8 +192,11 @@ def refine(
             )
             if not accepted:
                 layout.update(old)
-                grid.update(layout, old, affected)
+                if cached is None:
+                    grid.update(layout, old, affected)
             else:
+                if cached is not None:
+                    grid = cached
                 current = candidate
                 if current < best:
                     best = current

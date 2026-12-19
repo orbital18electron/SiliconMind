@@ -8,16 +8,27 @@ from pathlib import Path
 from random import Random
 from time import perf_counter
 
-from .classical import STEPS_PER_MACRO, Budget
+from .classical import STEPS_PER_MACRO, Budget, solve
 from .gasa import optimize
 from .generate import MODES, generate
 from .model import Circuit
+from .moves import ranked
 from .netlist import digest
 from .objective import Grid, score
 from .placement import place, validate
 from .refresh import Predictor, improved, load_ensemble
 from .study import FIELDS
 
+QUALITY_METHODS = (
+    "gasa-063",
+    "full",
+    "adaptive-sa",
+    "weighted-sa",
+    "multi",
+    "first",
+    "local",
+    "exact",
+)
 TIMED = ("adaptive-sa", "random-6", "full")
 METHODS = TIMED + (
     "random-1",
@@ -79,25 +90,44 @@ def run(c, seed, method, ensemble, single, budget=None):
     )
 
 
-def initialize(path, warm):
-    global ensemble, single
+def initialize(path, warm, quality=None):
+    global ensemble, single, models
     ensemble = load_ensemble(path)
-    single = load_ensemble(path, single=True)
     ensemble(warm)
-    single(warm)
+    models = {}
+    if quality is None:
+        single = load_ensemble(path, single=True)
+        single(warm)
+    else:
+        from .quality import load_quality, predictor
+
+        models = {
+            "gasa-063": load_quality(quality[0]),
+            "local": load_quality(quality[1], local=True),
+        }
+        for model in models.values():
+            predictor(model, warm)(warm.macros[0].name, [[0.0] * 14])
+        single = None
 
 
 def paired(job):
     name, c, seed, timed = job
     ref = Grid(place(c, seed)).metrics()
-    methods = list(TIMED if timed else METHODS)
+    methods = list(QUALITY_METHODS if models else (TIMED if timed else METHODS))
     Random(seed).shuffle(methods)
     n = len(c.macros)
     rows = []
     for method in methods:
         start = perf_counter()
         budget = Budget(start, 0.003 * n) if timed else None
-        result, control = run(c, seed, method, ensemble, single, budget)
+        if method in ("local", "gasa-063", "first", "exact"):
+            result, control = ranked(c, seed, models.get(method), method, budget=budget)
+        elif method == "multi":
+            result, control = solve(c, seed, method, budget=budget), None
+        elif method == "weighted-sa":
+            result, control = optimize(c, seed, None, variant=method, budget=budget)
+        else:
+            result, control = run(c, seed, method, ensemble, single, budget)
         ms = (perf_counter() - start) * 1000
         validate(result)
         metrics = Grid(result).metrics()
@@ -123,6 +153,8 @@ def paired(job):
             "refreshes",
         ):
             row[key] = getattr(control, key, 0)
+        if models:
+            row["alternatives"] = getattr(control, "alternatives", 0)
         rows.append(row)
     return rows
 
@@ -136,6 +168,8 @@ def ablate(
     starts=3,
     workers=1,
     timed=False,
+    *,
+    quality=None,
 ):
     if (
         not sizes
@@ -152,7 +186,7 @@ def ablate(
     for n in sizes:
         for mode in MODES:
             for _ in range(trials):
-                seed = 61001 + len(designs)
+                seed = (63001 if quality else 61001) + len(designs)
                 designs.append((f"{mode}-{n}-{seed}", generate(n, mode, seed)))
     designs.extend((f"external-{i}", Circuit.load(p)) for i, p in enumerate(external))
     if len({(c.width, c.height, c.macros, c.nets) for _, c in designs}) != len(designs):
@@ -173,10 +207,18 @@ def ablate(
         "timed": timed,
         "methods": TIMED if timed else METHODS,
     }
+    if quality:
+        settings.update(
+            quality=digest(quality[0]),
+            local=digest(quality[1]),
+            methods=QUALITY_METHODS,
+        )
     (output / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
-    args = (path, place(designs[0][1], 901))
+    args = (path, place(designs[0][1], 901), quality)
     with (output / "results.csv").open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=FIELDS)
+        writer = csv.DictWriter(
+            f, fieldnames=FIELDS + (["alternatives"] if quality else [])
+        )
         writer.writeheader()
         if workers == 1:
             initialize(*args)

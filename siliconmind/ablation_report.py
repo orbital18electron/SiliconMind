@@ -10,6 +10,18 @@ import numpy as np
 from .generate import MODES
 
 CONTRASTS = {
+    **{
+        m: (m, "gasa-063")
+        for m in (
+            "full",
+            "adaptive-sa",
+            "weighted-sa",
+            "multi",
+            "first",
+            "local",
+            "exact",
+        )
+    },
     "mechanics": ("adaptive-sa", "random-6"),
     "guidance": ("random-6", "full"),
     "combined": ("adaptive-sa", "full"),
@@ -79,7 +91,9 @@ def summarize(output):
         contrasts = {
             k: effect(subset, a, b, bootstrap=label == "synthetic")
             for k, (a, b) in CONTRASTS.items()
-            if a in methods and b in methods
+            if a in methods
+            and b in methods
+            and (b == "gasa-063" or "quality" not in settings)
         }
         metrics = {}
         for method in methods:

@@ -25,21 +25,44 @@ def weight_options(parser: ArgumentParser) -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = ArgumentParser(prog="siliconmind")
     commands = parser.add_subparsers(dest="command", required=True)
+    quality = commands.add_parser(
+        "train-quality", help="Fit legal relocation score changes"
+    )
+    quality.add_argument("source", type=Path)
+    quality.add_argument("output", type=Path)
+    quality.add_argument("--seed", type=int, default=42)
+    quality.add_argument("--epochs", type=int, default=150)
+    quality.add_argument(
+        "--local",
+        action="store_true",
+        help="Disable graph embeddings for the feature-only control",
+    )
+    study = commands.add_parser(
+        "benchmark-063",
+        help="Compare move quality prediction with direct scoring and prior searches",
+    )
+    study.add_argument("--quality", type=Path, required=True)
+    study.add_argument("--local", type=Path, required=True)
     ab = commands.add_parser(
         "ablate", help="Separate GASA guidance and search mechanics"
     )
-    ab.add_argument("output", type=Path)
-    ab.add_argument("--ensemble", type=Path, required=True)
-    ab.add_argument("--external", type=Path, nargs="+", default=[])
-    ab.add_argument("--workers", type=int, default=1)
-    ab.add_argument("--starts", type=int, default=3)
-    ab.add_argument("--trials", type=int, default=4)
-    ab.add_argument("--sizes", type=int, nargs="+", default=[16, 32, 64, 112])
-    ab.add_argument(
-        "--timed",
-        action="store_true",
-        help="Run serial equal-time controls instead of fixed steps",
-    )
+    for experiment in (study, ab):
+        experiment.add_argument("output", type=Path)
+        experiment.add_argument("--ensemble", type=Path, required=True)
+        experiment.add_argument("--external", type=Path, nargs="+", default=[])
+        experiment.add_argument("--workers", type=int, default=1)
+        experiment.add_argument("--starts", type=int, default=3)
+        experiment.add_argument(
+            "--trials", type=int, default=4 if experiment is ab else 2
+        )
+        experiment.add_argument(
+            "--sizes", type=int, nargs="+", default=[16, 32, 64, 112]
+        )
+        experiment.add_argument(
+            "--timed",
+            action="store_true",
+            help="Run serial equal-time comparisons instead of fixed steps",
+        )
     study_cmd = commands.add_parser(
         "benchmark-061", help="Compare GASA revisions with matched steps and time"
     )
@@ -135,7 +158,7 @@ def main(argv: list[str] | None = None) -> None:
         if name == "place":
             cmd.add_argument(
                 "--algorithm",
-                choices=(*ALGORITHMS, "gasa", "gasa-061"),
+                choices=(*ALGORITHMS, "gasa", "gasa-061", "gasa-063"),
                 default="random",
             )
 
@@ -155,7 +178,14 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
-        if args.command == "ablate":
+        if args.command == "train-quality":
+            from .quality import train_quality
+
+            train_quality(
+                args.source, args.output, args.seed, args.epochs, local=args.local
+            )
+            return
+        if args.command in ("ablate", "benchmark-063"):
             from .ablation import ablate
 
             ablate(
@@ -167,6 +197,9 @@ def main(argv: list[str] | None = None) -> None:
                 args.starts,
                 args.workers,
                 args.timed,
+                quality=(args.quality, args.local)
+                if args.command == "benchmark-063"
+                else None,
             )
             return
         if args.command == "benchmark-061":
@@ -239,7 +272,7 @@ def main(argv: list[str] | None = None) -> None:
             compare(c, args.seed, args.output, weights, args.checkpoint, args.ensemble)
             return
         if args.command == "place":
-            if args.algorithm in ("gasa", "gasa-061"):
+            if args.algorithm in ("gasa", "gasa-061", "gasa-063"):
                 import json
 
                 from .gasa import load_guide, optimize
@@ -250,7 +283,16 @@ def main(argv: list[str] | None = None) -> None:
                     parser.error("Use a distinct trace path")
                 if args.output.resolve() == args.checkpoint.resolve():
                     parser.error("Keep the checkpoint separate from placement output")
-                if args.algorithm == "gasa-061":
+                if args.algorithm == "gasa-063":
+                    from .moves import ranked
+                    from .quality import load_quality
+
+                    if weights != DEFAULT:
+                        parser.error(
+                            "Move quality requires the default objective weights"
+                        )
+                    c, controller = ranked(c, args.seed, load_quality(args.checkpoint))
+                elif args.algorithm == "gasa-061":
                     from .refresh import improved, load_ensemble
 
                     c, controller = improved(
@@ -282,6 +324,10 @@ def main(argv: list[str] | None = None) -> None:
         print(
             f"Legal placement | {len(c.macros)} macros | {len(c.nets)} nets | HPWL {values.hpwl:g} | Hotspot demand {values.congestion:.4f} | Density RMS {values.density:.2%}"
         )
+    except ModuleNotFoundError as e:
+        if e.name != "torch":
+            raise
+        parser.error("Install the ml extra for GraphSAGE")
     except (ValueError, OSError) as e:
         parser.error(str(e))
 
