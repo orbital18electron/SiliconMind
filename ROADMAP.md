@@ -1,0 +1,12 @@
+# SiliconMind roadmap
+
+- **0.1** — Model circuits, generate synthetic hypergraphs and measure legal random placements.
+- **0.2** — Compare classical placement algorithms on the same seeded inputs.
+- **0.3** — Add multi-objective scoring and document its tradeoffs.
+- **0.4** — Build datasets and parse external netlists.
+- **0.5** — Evaluate GraphSAGE representations.
+- **0.6** — Test Graph-Assisted Adaptive Simulated Annealing (GASA) against classical baselines.
+- **0.7** — Build a FastAPI and Next.js experiment workbench.
+- **0.8** — Integrate OpenROAD.
+- **0.9** — Run benchmarks and ablation studies.
+- **1.0** — Prepare a public release and preliminary research paper.
