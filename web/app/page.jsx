@@ -1,7 +1,9 @@
 "use client";
+import Physical from "./physical";
 import { useEffect, useRef, useState } from "react";
 import {
   Cpu,
+  CircuitBoard,
   FlaskConical,
   History,
   ChartColumn,
@@ -51,6 +53,7 @@ const pages = [
   ["Workbench", FlaskConical],
   ["History", History],
   ["Benchmarks", ChartColumn],
+  ["OpenROAD", CircuitBoard],
 ];
 const layers = [
   ["placement", "Placement", Grid2X2],
@@ -623,6 +626,13 @@ export default function Page() {
     async function init() {
       const i = await (await request("info")).json();
       setInfo(i);
+      if (location.hash === "#openroad") {
+        const list = await refresh();
+        setCfg(initial(i));
+        if (list.length) await load(list[0].id);
+        go(3);
+        return;
+      }
       const h = await refresh();
       if (h.length) await load(h[0].id);
       else {
@@ -699,7 +709,14 @@ export default function Page() {
                 key={title}
                 disabled={busy || !info}
                 aria-current={page === i ? "page" : undefined}
-                onClick={() => go(i)}
+                onClick={() => {
+                  window.history.replaceState(
+                    null,
+                    "",
+                    i === 3 ? "#openroad" : location.pathname,
+                  );
+                  go(i);
+                }}
               >
                 <Icon />
                 {title}
@@ -710,7 +727,7 @@ export default function Page() {
             <span className="dot" />
             {info ? "Local CPU" : "Connecting"}
           </div>
-          <div className="version">v0.7.0</div>
+          <div className="version">v0.8.0</div>
           <IconButton title="Workbench guide" onClick={() => open("help")}>
             <HelpCircle />
           </IconButton>
@@ -719,7 +736,16 @@ export default function Page() {
       <main className="shell">
         <div className="heading">
           <div>
-            <h1>{["Experiment workbench", "History", "Benchmarks"][page]}</h1>
+            <h1>
+              {
+                [
+                  "Experiment workbench",
+                  "History",
+                  "Benchmarks",
+                  "Routing & timing",
+                ][page]
+              }
+            </h1>
             {page === 0 && (
               <div className="meta">
                 {c ? (
@@ -769,7 +795,13 @@ export default function Page() {
               </button>
             </div>
           ) : (
-            <button className="secondary" onClick={() => go(0)}>
+            <button
+              className="secondary"
+              onClick={() => {
+                window.history.replaceState(null, "", location.pathname);
+                go(0);
+              }}
+            >
               Back to workbench
             </button>
           )}
@@ -783,7 +815,9 @@ export default function Page() {
             </IconButton>
           </div>
         )}
-        {page !== 0 ? (
+        {page === 3 ? (
+          <Physical methods={info.methods} />
+        ) : page !== 0 ? (
           <Collection {...{ page, history, info, load }} />
         ) : (
           info && (

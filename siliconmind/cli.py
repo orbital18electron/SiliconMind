@@ -25,6 +25,34 @@ def weight_options(parser: ArgumentParser) -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = ArgumentParser(prog="siliconmind")
     commands = parser.add_subparsers(dest="command", required=True)
+    from .openroad import METHODS
+
+    physical = commands.add_parser(
+        "openroad",
+        help="Legalize, synthesize clocks, route and time mapped Nangate45 designs",
+    )
+    physical.add_argument("output", type=Path)
+    physical.add_argument(
+        "--design",
+        action="append",
+        nargs=2,
+        metavar=("TOP", "YOSYS_JSON"),
+        required=True,
+    )
+    physical.add_argument("--platform", type=Path, default=Path("runs/orfs"))
+    physical.add_argument("--binary", default="openroad")
+    physical.add_argument(
+        "--quality", type=Path, default=Path("runs/v063-graph/quality.json")
+    )
+    physical.add_argument("--methods", choices=METHODS, nargs="+", default=METHODS)
+    physical.add_argument("--seeds", nargs="+", type=int, default=[42, 43, 44])
+    physical.add_argument(
+        "--steps", type=int, default=60, help="Outer proposals per cell"
+    )
+    physical.add_argument(
+        "--period", type=float, default=1.0, help="Clock period in ns"
+    )
+    physical.add_argument("--jobs", type=int, default=1)
     quality = commands.add_parser(
         "train-quality", help="Fit legal relocation score changes"
     )
@@ -186,6 +214,22 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
+        if args.command == "openroad":
+            from .openroad import study as route_study
+
+            route_study(
+                args.output,
+                [(name, Path(path)) for name, path in args.design],
+                args.platform,
+                args.binary,
+                args.quality,
+                args.methods,
+                args.seeds,
+                args.steps,
+                args.period,
+                args.jobs,
+            )
+            return
         if args.command == "train-quality":
             from .quality import train_quality
 

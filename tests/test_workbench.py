@@ -152,3 +152,17 @@ def test_quality_inspector(tmp_path, client):
         assert move["actual"] == pytest.approx(
             score(Grid(new).metrics(), ref) - result["score"]
         )
+
+
+def test_physical_artifacts(client, tmp_path):
+    assert client.get("/api/physical").status_code == 404
+    home = tmp_path / "v08"
+    (home / "sample").mkdir(parents=True)
+    (home / "summary.json").write_text(
+        json.dumps({"rows": [{"folder": "sample"}, {"folder": ".."}]})
+    )
+    (home / "sample" / "setup.rpt").write_text("path")
+    assert client.get("/api/physical/0/setup.rpt").text == "path"
+    assert client.get("/api/physical/0/settings.json").status_code == 422
+    for i in [-1, 1, 2]:
+        assert client.get(f"/api/physical/{i}/setup.rpt").status_code == 404

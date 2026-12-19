@@ -1,9 +1,10 @@
 # SiliconMind
 
-SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.7.0
+SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.8.0
 generates synthetic circuits, places rectangular macros on a die, checks legality
 and optimizes weighted half-perimeter wirelength (HPWL), estimated routing
-demand and local area utilization.
+demand and local area utilization. The [OpenROAD study](docs/v08.md) compares
+seven placement methods using detailed routes and extracted setup and hold timing.
 
 ## Open the interactive workbench
 

@@ -18,7 +18,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -166,7 +166,7 @@ def experiment(root, setup, c, name, send):
         "fingerprints": fingerprints,
         "hardware": platform.machine(),
         "python": platform.python_version(),
-        "version": "0.7.0",
+        "version": "0.8.0",
         "results": [],
     }
     base = metrics(initial, reference)
@@ -261,6 +261,40 @@ def create_app(root: Path, static: Path | None = None):
             "designs": designs(),
             "benchmark": json.loads(bench.read_text()) if bench.exists() else None,
         }
+
+    def physical():
+        path = root / "v08" / "summary.json"
+        if not path.is_file():
+            raise HTTPException(404, "Run the OpenROAD study in runs/v08 first.")
+        return json.loads(path.read_text())
+
+    app.get("/api/physical")(physical)
+
+    @app.get("/api/physical/{index}/{artifact}")
+    def physical_data(
+        index: int,
+        artifact: Literal[
+            "geometry", "setup.rpt", "hold.rpt", "routed.def", "routed.spef", "drc.rpt"
+        ],
+    ):
+        from .openroad import routing_view
+
+        rows = physical()["rows"]
+        if not 0 <= index < len(rows):
+            raise HTTPException(404, "Unknown routed placement")
+        home = (root / "v08").resolve()
+        folder = (home / rows[index]["folder"]).resolve()
+        path = folder / ("routed.def" if artifact == "geometry" else artifact)
+        if folder.parent != home or not path.is_file() or path.is_symlink():
+            raise HTTPException(404, "Missing routing artifact")
+        if artifact == "geometry":
+            return routing_view(path)
+        return FileResponse(
+            path,
+            media_type="text/plain",
+            filename=folder.name + "-" + artifact,
+            content_disposition_type="inline",
+        )
 
     @app.post("/api/upload")
     def upload(data: Upload):

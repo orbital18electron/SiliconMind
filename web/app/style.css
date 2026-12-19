@@ -991,3 +991,137 @@ dialog .saved svg:last-child {
     display: none;
   }
 }
+.routeTools .select {
+  width: auto;
+}
+.routeTools select,
+.physical select {
+  margin: 0;
+  height: 38px;
+}
+.routeTools select {
+  min-width: 125px;
+}
+.routeMeta,
+.routeMeta span,
+.files,
+.files a,
+.routeLegend,
+.download {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.routeMeta,
+.routeLegend,
+.files {
+  gap: 23px;
+  color: var(--muted);
+  font-size: 12.5px;
+  flex-wrap: wrap;
+}
+.routeBoard {
+  display: grid;
+  place-items: center;
+  background: #080d13;
+  min-height: 270px;
+  padding: 12px;
+  flex: 1;
+}
+.routeBoard svg {
+  height: clamp(340px, 46vh, 620px);
+  width: 100%;
+}
+.physical .select {
+  width: min(70%, 250px);
+}
+.physical select {
+  height: 32px;
+  background: var(--card);
+  color: var(--tone);
+  font-weight: 600;
+}
+.clean,
+.issue {
+  margin-left: auto;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--mint);
+}
+.issue {
+  color: salmon;
+}
+.physical .metrics b > span {
+  font-size: inherit;
+}
+.files {
+  padding: 12px 14px;
+  border-top: 1px solid var(--edge);
+  justify-content: space-around;
+  gap: 10px;
+}
+.files a,
+.download {
+  color: #c6d5e8;
+  gap: 4px;
+  text-decoration: none;
+  font-size: 12px;
+}
+.files a:hover,
+.download:hover {
+  color: var(--mint);
+}
+.routeLegend {
+  justify-content: center;
+  margin: 0;
+}
+@media (max-width: 1050px) {
+  nav {
+    gap: 14px;
+    margin-left: 4px;
+  }
+  .version {
+    display: none;
+  }
+}
+@media (max-width: 875px) {
+  .bar .status {
+    display: none;
+  }
+  .bar > .icon {
+    margin-left: auto;
+  }
+}
+@media (max-width: 740px) {
+  nav {
+    gap: 6px;
+    margin: 0;
+  }
+  nav button {
+    font-size: 11px;
+  }
+  nav button svg {
+    display: none;
+  }
+  .routeTools .actions {
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .routeTools .segmented {
+    width: auto;
+  }
+  .routeMeta,
+  .routeLegend {
+    gap: 10px;
+  }
+  .routeBoard svg {
+    height: auto;
+    max-height: 420px;
+  }
+  .routeMeta {
+    font-size: 11px;
+  }
+  .files a {
+    font-size: 11px;
+  }
+}
