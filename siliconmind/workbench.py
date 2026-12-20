@@ -166,7 +166,7 @@ def experiment(root, setup, c, name, send):
         "fingerprints": fingerprints,
         "hardware": platform.machine(),
         "python": platform.python_version(),
-        "version": "0.9.0",
+        "version": "0.9.1",
         "results": [],
     }
     base = metrics(initial, reference)
@@ -264,9 +264,11 @@ def create_app(root: Path, static: Path | None = None):
 
     @app.get("/api/studies")
     def studies():
-        return [s for s in ("v09", "v08") if (root / s / "summary.json").is_file()]
+        return [
+            s for s in ("v091", "v09", "v08") if (root / s / "summary.json").is_file()
+        ]
 
-    def physical(study: Literal["v08", "v09"] = "v08"):
+    def physical(study: Literal["v08", "v09", "v091"] = "v08"):
         path = root / study / "summary.json"
         if not path.is_file():
             raise HTTPException(404, f"No completed study in runs/{study}.")
@@ -280,10 +282,12 @@ def create_app(root: Path, static: Path | None = None):
         artifact: Literal[
             "geometry", "setup.rpt", "hold.rpt", "routed.def", "routed.spef", "drc.rpt"
         ],
-        study: Literal["v08", "v09"] = "v08",
+        study: Literal["v08", "v09", "v091"] = "v08",
     ):
         from .openroad import routing_view
 
+        if study == "v091" and artifact not in {"setup.rpt", "hold.rpt"}:
+            raise HTTPException(404, "Global-route timing reports only")
         rows = physical(study)["rows"]
         if not 0 <= index < len(rows):
             raise HTTPException(404, "Unknown routed placement")

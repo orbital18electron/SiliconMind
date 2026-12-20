@@ -13,4 +13,5 @@
 - **0.7** — Run a local FastAPI and Next.js workbench for placement, heatmaps, move predictions and saved comparisons. See the [guide](docs/v07.md).
 - **0.8** — Route mapped placements with OpenROAD, extract parasitics and compare setup and hold timing. See the [study](docs/v08.md).
 - **0.9** — Compare timing-aware SA, GraphSAGE and timing repair under equal search budgets. See the [benchmark](docs/v09.md).
+- **0.9.1** — Train direction-aware GraphSAGE on Liberty features and benchmark five methods across 75 placements. See the [validation study](docs/v091.md).
 - **1.0** — Prepare a public release and preliminary research paper.

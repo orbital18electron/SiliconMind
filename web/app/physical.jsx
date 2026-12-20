@@ -1,3 +1,4 @@
+import Directed from "./directed";
 import { useState, useEffect } from "react";
 import { Download, ExternalLink, Layers, Clock3 } from "lucide-react";
 import { Select, number, tones } from "./views";
@@ -186,6 +187,10 @@ function Study({ methods, study, studies, change }) {
         return r.json();
       })
       .then((d) => {
+        if (study === "v091") {
+          load(d);
+          return;
+        }
         const { methods: m, designs, seeds } = d.settings;
         choose(Object.keys(designs)[0]);
         select(seeds[0]);
@@ -211,6 +216,24 @@ function Study({ methods, study, studies, change }) {
       </section>
     );
   const { settings, rows } = data;
+  const picker = (
+    <Select
+      aria-label="Study"
+      value={study}
+      onChange={(e) => change(e.target.value)}
+    >
+      {studies.map((s) => (
+        <option key={s} value={s}>
+          {s === "v091"
+            ? "v0.9.1 · Directed"
+            : s === "v09"
+              ? "v0.9 · Timed"
+              : "v0.8 · Steps"}
+        </option>
+      ))}
+    </Select>
+  );
+  if (study === "v091") return <Directed picker={picker} data={data} />;
   methods = settings.labels || methods;
   const subset = rows
     .map((r, index) => ({ ...r, index }))
@@ -233,17 +256,7 @@ function Study({ methods, study, studies, change }) {
     <div className="visual">
       <div className="tools routeTools">
         <div className="actions">
-          <Select
-            aria-label="Study"
-            value={study}
-            onChange={(e) => change(e.target.value)}
-          >
-            {studies.map((s) => (
-              <option key={s} value={s}>
-                {s === "v09" ? "v0.9 · Timed" : "v0.8 · Steps"}
-              </option>
-            ))}
-          </Select>
+          {picker}
           <Select
             value={design}
             aria-label="Mapped design"

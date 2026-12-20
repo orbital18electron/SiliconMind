@@ -36,23 +36,35 @@ clock_tree_synthesis -root_buf CLKBUF_X3 -buf_list {CLKBUF_X1 CLKBUF_X2 CLKBUF_X
 detailed_placement
 check_placement -verbose
 set_propagated_clock [all_clocks]
-if {$::env(SM_PHASE) eq "repair"} {
+if {$::env(SM_PHASE) in {repair global_repair}} {
     estimate_parasitics -placement
-    repair_timing -setup
-    repair_timing -hold -allow_setup_violations
+    if {$::env(SM_PHASE) eq "global_repair"} {
+        repair_timing -setup -max_iterations 30 -skip_last_gasp
+        repair_timing -hold -allow_setup_violations -max_buffer_percent 60
+    } else {
+        repair_timing -setup
+        repair_timing -hold -allow_setup_violations
+    }
     detailed_placement
     check_placement -verbose
 }
-global_route -guide_file route.guide -verbose
-detailed_route -output_drc drc.rpt -or_seed 42
-if {![design_is_routed -verbose]} {error "Incomplete signal routing"}
-write_def routed.def
-report_wire_length -detailed_route -summary
-set_extraction_rules_file [file join $platform rcx_patterns.rules]
-extract_parasitics
-write_spef routed.spef
-read_spef routed.spef
-report_parasitic_annotation -report_unannotated
+if {$::env(SM_PHASE) eq "global_repair"} {
+    global_route -guide_file route.guide -verbose -allow_congestion -congestion_iterations 5
+    estimate_parasitics -global_routing
+    write_def global.def
+    report_wire_length -global_route -summary
+} else {
+    global_route -guide_file route.guide -verbose
+    detailed_route -output_drc drc.rpt -or_seed 42
+    if {![design_is_routed -verbose]} {error "Incomplete signal routing"}
+    write_def routed.def
+    report_wire_length -detailed_route -summary
+    set_extraction_rules_file [file join $platform rcx_patterns.rules]
+    extract_parasitics
+    write_spef routed.spef
+    read_spef routed.spef
+    report_parasitic_annotation -report_unannotated
+}
 check_setup -verbose
 report_checks -path_delay max -format full_clock_expanded -digits 5 > setup.rpt
 report_checks -path_delay min -format full_clock_expanded -digits 5 > hold.rpt

@@ -1136,3 +1136,68 @@ dialog .saved svg:last-child {
     padding-inline: 6px;
   }
 }
+.effectGrid {
+  display: grid;
+  grid-template-columns: 175px minmax(235px, 1fr) 85px 154px 65px;
+  align-items: center;
+  column-gap: 22px;
+  min-width: 815px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  padding: 16px 0 4px;
+}
+.effectRow {
+  display: contents;
+  color: #dfe8f2;
+}
+.effectRow strong {
+  font-weight: 550;
+}
+.effectGrid .axis {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 4px;
+}
+.scale {
+  height: 50px;
+  position: relative;
+  background:
+    linear-gradient(
+      90deg,
+      transparent calc(50% - 1px),
+      #556477 50%,
+      transparent calc(50% + 1px)
+    ),
+    repeating-linear-gradient(90deg, #28303b 0 1px, transparent 1px 25%);
+}
+.scale i,
+.scale b {
+  position: absolute;
+  background: var(--ink);
+  top: 50%;
+  height: 3px;
+  border-radius: 4px;
+}
+.scale b {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  transform: translate(-50%, -39%);
+  box-shadow: 0 0 0 3px #151b23;
+}
+.timingLink {
+  color: #62e4c8;
+  margin-right: 10px;
+}
+.effects .actions {
+  font-size: 13px;
+  color: var(--muted);
+}
+.routeHeader .actions {
+  flex-wrap: wrap;
+}
+.routeHeader select {
+  margin: 0;
+  min-width: 135px;
+}

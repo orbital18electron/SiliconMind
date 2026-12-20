@@ -28,6 +28,42 @@ def main(argv: list[str] | None = None) -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     from .openroad import METHODS
 
+    for cmd, desc in [
+        ("prepare-091", "Repair and globally route previous training placements"),
+        ("benchmark-091", "Train directed GraphSAGE and compare equal-time placements"),
+        ("report-091", "Rebuild global-route summary and paired intervals"),
+    ]:
+        advanced = commands.add_parser(cmd, help=desc)
+        advanced.add_argument("output", type=Path)
+        if cmd == "report-091":
+            continue
+        advanced.add_argument(
+            "--binary", type=Path, default=Path("runs/v08-tools/env/bin/openroad")
+        )
+        advanced.add_argument("--platform", type=Path, default=Path("runs/orfs"))
+        advanced.add_argument("--jobs", type=int, default=3)
+        if cmd == "prepare-091":
+            advanced.add_argument(
+                "--studies",
+                type=Path,
+                nargs="+",
+                default=[Path("runs/v08"), Path("runs/v09")],
+            )
+        else:
+            advanced.add_argument(
+                "--design",
+                action="append",
+                nargs=2,
+                required=True,
+                metavar=("TOP", "YOSYS_JSON"),
+            )
+            advanced.add_argument(
+                "--training", type=Path, default=Path("runs/v091-training")
+            )
+            advanced.add_argument("--seconds", type=float, default=1.5)
+            advanced.add_argument(
+                "--seeds", nargs="+", type=int, default=[42, 43, 44, 45, 46]
+            )
     paired = commands.add_parser(
         "report-09", help="Recompute paired timing effects from a completed study"
     )
@@ -241,6 +277,16 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
+        if args.command in {"prepare-091", "benchmark-091", "report-091"}:
+            from . import directed
+
+            action = {
+                "prepare-091": directed.training_routes,
+                "benchmark-091": directed.benchmark,
+                "report-091": directed.report,
+            }[args.command]
+            action(**{k: v for k, v in vars(args).items() if k != "command"})
+            return
         if args.command == "report-09":
             from .timing import report
 

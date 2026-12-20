@@ -181,3 +181,13 @@ def test_study_switch(client, tmp_path):
     assert client.get(path).text == "v08"
     assert client.get(path + "?study=v09").text == "v09"
     assert client.get(path + "?study=other").status_code == 422
+
+
+def test_global_study(client, tmp_path):
+    root = tmp_path / "v091"
+    (root / "run").mkdir(parents=True)
+    (root / "summary.json").write_text(json.dumps({"rows": [{"folder": "run"}]}))
+    (root / "run" / "setup.rpt").write_text("global")
+    assert client.get("/api/studies").json() == ["v091"]
+    assert client.get("/api/physical/0/setup.rpt?study=v091").text == "global"
+    assert client.get("/api/physical/0/geometry?study=v091").status_code == 404

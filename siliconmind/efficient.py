@@ -186,6 +186,7 @@ def efficient(
     fixed_width=None,
     batch_size=4,
     selective=True,
+    warm_start=False,
 ):
     """Use model=None for the matched indexed adaptive-SA control."""
     from .classical import refine
@@ -204,7 +205,7 @@ def efficient(
         next_refresh=0 if model is not None else 1,
     )
     result = refine(
-        place(c, seed),
+        c if warm_start else place(c, seed),
         seed + 1,
         True,
         steps_per_macro,

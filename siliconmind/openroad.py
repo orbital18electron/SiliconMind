@@ -217,6 +217,8 @@ def route(binary, platform, folder, phase="route"):
             timeout=300,
             check=True,
         )
+    if phase == "global_repair":
+        return global_metrics(folder)
     if phase != "estimate":
         return measure(folder)
 
@@ -408,3 +410,33 @@ def routing_view(path: Path):
         "signal": segments,
         "clock": clocks,
     }
+
+
+def global_metrics(folder):
+    """Read global routing estimates, never report these as detailed DRC or SPEF."""
+    log = (folder / "openroad.log").read_text()
+    if "SM_COMPLETE" not in log or "[ERROR" in log:
+        raise ValueError("Incomplete global route")
+
+    def last(pattern):
+        values = re.findall(pattern, log, re.MULTILINE)
+        if not values:
+            raise ValueError(f"Missing global metric {pattern}")
+        return float(values[-1])
+
+    length = sum(
+        float(l)
+        for l in re.findall(r"^metal\d+\s+([.\d]+)um\s+\d+%", log, re.MULTILINE)
+    )
+    if not length:
+        raise ValueError("No global wiring")
+    result = {
+        "wire_um": round(length, 2),
+        "overflow": int(last(r"^Total\s+\d+\s+\d+\s+[.\d]+%\s+\d+ /\s*\d+ /\s*(\d+)")),
+    }
+    for name, tag in (("setup", "max"), ("hold", "min")):
+        if "Startpoint:" not in (folder / (name + ".rpt")).read_text():
+            raise ValueError("Missing path")
+        result[name + "_ns"] = last(rf"^worst slack {tag} ([-.\d]+)$")
+        result[name + "_tns_ns"] = last(rf"^tns {tag} ([-.\d]+)$")
+    return result
