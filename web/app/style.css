@@ -1201,3 +1201,39 @@ dialog .saved svg:last-child {
   margin: 0;
   min-width: 135px;
 }
+.repairSummary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.repairSummary .card {
+  padding: 18px 22px;
+  display: grid;
+  gap: 7px;
+}
+.repairSummary span,
+.repairSummary small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.repairSummary strong {
+  font-size: 23px;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.repairSummary b {
+  color: #65efd1;
+}
+@media (max-width: 700px) {
+  .repairSummary {
+    grid-template-columns: 1fr;
+  }
+  .repairSummary .card {
+    padding: 12px 15px;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .repairSummary small {
+    grid-column: 1/-1;
+  }
+}

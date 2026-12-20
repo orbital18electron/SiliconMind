@@ -29,20 +29,36 @@ def main(argv: list[str] | None = None) -> None:
     from .openroad import METHODS
 
     for cmd, desc in [
+        ("report-092", "Rebuild matched before and after repair intervals"),
+        ("prepare-092", "Build post-global-route training labels from v0.9.1"),
+        ("benchmark-092", "Compare electrical GraphSAGE after post-route repair"),
+        ("detail-092", "Route and extract all methods for selected design/seed pairs"),
         ("prepare-091", "Repair and globally route previous training placements"),
         ("benchmark-091", "Train directed GraphSAGE and compare equal-time placements"),
         ("report-091", "Rebuild global-route summary and paired intervals"),
     ]:
         advanced = commands.add_parser(cmd, help=desc)
         advanced.add_argument("output", type=Path)
-        if cmd == "report-091":
+        if cmd in ("report-091", "report-092"):
             continue
         advanced.add_argument(
             "--binary", type=Path, default=Path("runs/v08-tools/env/bin/openroad")
         )
         advanced.add_argument("--platform", type=Path, default=Path("runs/orfs"))
         advanced.add_argument("--jobs", type=int, default=3)
-        if cmd == "prepare-091":
+        if cmd == "prepare-092":
+            advanced.add_argument(
+                "--source", type=Path, default=Path("runs/v091-training")
+            )
+        elif cmd == "detail-092":
+            advanced.add_argument(
+                "--design",
+                action="append",
+                nargs=2,
+                required=True,
+                metavar=("TOP", "SEED_OR_ALL"),
+            )
+        elif cmd == "prepare-091":
             advanced.add_argument(
                 "--studies",
                 type=Path,
@@ -58,11 +74,22 @@ def main(argv: list[str] | None = None) -> None:
                 metavar=("TOP", "YOSYS_JSON"),
             )
             advanced.add_argument(
-                "--training", type=Path, default=Path("runs/v091-training")
+                "--training",
+                type=Path,
+                default=Path(
+                    "runs/v092-training"
+                    if cmd == "benchmark-092"
+                    else "runs/v091-training"
+                ),
             )
             advanced.add_argument("--seconds", type=float, default=1.5)
             advanced.add_argument(
-                "--seeds", nargs="+", type=int, default=[42, 43, 44, 45, 46]
+                "--seeds",
+                nargs="+",
+                type=int,
+                default=list(range(47, 52))
+                if cmd == "benchmark-092"
+                else [42, 43, 44, 45, 46],
             )
     paired = commands.add_parser(
         "report-09", help="Recompute paired timing effects from a completed study"
@@ -277,6 +304,22 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
+        if args.command == "report-092":
+            from .directed import report as closure_report
+
+            closure_report(args.output)
+            return
+        if args.command in {"prepare-092", "benchmark-092", "detail-092"}:
+            from . import closure, directed
+
+            kwargs = {k: v for k, v in vars(args).items() if k != "command"}
+            if args.command == "benchmark-092":
+                directed.benchmark(**kwargs, closure_mode=True)
+            elif args.command == "prepare-092":
+                closure.prepare(**kwargs)
+            else:
+                closure.detail(**kwargs)
+            return
         if args.command in {"prepare-091", "benchmark-091", "report-091"}:
             from . import directed
 

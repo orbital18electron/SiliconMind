@@ -16,6 +16,9 @@ const colors = [
   "#db90b9",
 ];
 const titles = {
+  shift64: "64-bit shifter",
+  crc16: "CRC-16",
+  priority32: "Priority encoder",
   mac8: "MAC 8-bit",
   fifo16: "FIFO 16×8",
   accum: "Accumulator",
@@ -187,18 +190,23 @@ function Study({ methods, study, studies, change }) {
         return r.json();
       })
       .then((d) => {
-        if (study === "v091") {
+        if (study === "v091" || study === "v092") {
           load(d);
           return;
         }
         const { methods: m, designs, seeds } = d.settings;
         choose(Object.keys(designs)[0]);
-        select(seeds[0]);
-        const a = m.includes("timing-gasa")
-          ? "timing-gasa"
-          : m.includes("gasa-064")
-            ? "gasa-064"
-            : m[0];
+        select(
+          d.rows.find((r) => r.design === Object.keys(designs)[0])?.seed ??
+            seeds[0],
+        );
+        const a = m.includes("electrical")
+          ? "electrical"
+          : m.includes("timing-gasa")
+            ? "timing-gasa"
+            : m.includes("gasa-064")
+              ? "gasa-064"
+              : m[0];
         const b = m.includes("timing-sa")
           ? "timing-sa"
           : a !== "indexed-sa" && m.includes("indexed-sa")
@@ -224,17 +232,27 @@ function Study({ methods, study, studies, change }) {
     >
       {studies.map((s) => (
         <option key={s} value={s}>
-          {s === "v091"
-            ? "v0.9.1 · Directed"
-            : s === "v09"
-              ? "v0.9 · Timed"
-              : "v0.8 · Steps"}
+          {s === "v092"
+            ? "v0.9.2 · Closure"
+            : s === "v092-detail"
+              ? "v0.9.2 · Extracted"
+              : s === "v091"
+                ? "v0.9.1 · Directed"
+                : s === "v09"
+                  ? "v0.9 · Timed"
+                  : "v0.8 · Steps"}
         </option>
       ))}
     </Select>
   );
-  if (study === "v091") return <Directed picker={picker} data={data} />;
+  if (study === "v091" || study === "v092")
+    return <Directed picker={picker} data={data} study={study} />;
   methods = settings.labels || methods;
+  const availableSeeds = (key) =>
+    [...new Set(rows.filter((r) => r.design === key).map((r) => r.seed))].sort(
+      (a, b) => a - b,
+    );
+  const seeds = availableSeeds(design);
   const subset = rows
     .map((r, index) => ({ ...r, index }))
     .filter((r) => r.design === design && r.seed === seed)
@@ -260,7 +278,12 @@ function Study({ methods, study, studies, change }) {
           <Select
             value={design}
             aria-label="Mapped design"
-            onChange={(e) => choose(e.target.value)}
+            onChange={(e) => {
+              choose(e.target.value);
+              if (availableSeeds(e.target.value).length === 1) showMeans(false);
+              if (!availableSeeds(e.target.value).includes(seed))
+                select(availableSeeds(e.target.value)[0]);
+            }}
           >
             {Object.keys(settings.designs).map((d) => (
               <option value={d} key={d}>
@@ -273,7 +296,7 @@ function Study({ methods, study, studies, change }) {
             aria-label="Placement seed"
             onChange={(e) => select(Number(e.target.value))}
           >
-            {settings.seeds.map((s) => (
+            {seeds.map((s) => (
               <option key={s} value={s}>
                 Seed {s}
               </option>
@@ -320,7 +343,8 @@ function Study({ methods, study, studies, change }) {
         <span>OpenROAD {settings.version}</span>
         {settings.seconds && (
           <span>
-            {settings.seconds} s per placement · {settings.seeds.length} seeds
+            {settings.seconds} s per placement · {seeds.length}{" "}
+            {seeds.length === 1 ? "seed" : "seeds"}
           </span>
         )}
       </div>
@@ -361,14 +385,16 @@ function Study({ methods, study, studies, change }) {
       <section className="card detail">
         <div className="row routeHeader">
           <h2>Post-route measurements</h2>
-          <div className="segmented">
-            <button aria-pressed={!means} onClick={() => showMeans(false)}>
-              Seed {seed}
-            </button>
-            <button aria-pressed={means} onClick={() => showMeans(true)}>
-              Mean of {settings.seeds.length}
-            </button>
-          </div>
+          {seeds.length > 1 && (
+            <div className="segmented">
+              <button aria-pressed={!means} onClick={() => showMeans(false)}>
+                Seed {seed}
+              </button>
+              <button aria-pressed={means} onClick={() => showMeans(true)}>
+                Mean of {seeds.length}
+              </button>
+            </div>
+          )}
           <a
             className="download"
             href={"/api/physical?study=" + study}
@@ -422,11 +448,13 @@ function Study({ methods, study, studies, change }) {
           </table>
         </div>
         <p>
-          {settings.seconds
-            ? "Sorted by setup slack. Search time includes inference. Repair reuses the same placement after clock synthesis."
-            : "Saved results at " +
-              settings.steps_per_cell +
-              " steps per cell for iterative methods."}{" "}
+          {study === "v092-detail"
+            ? "Extracted SPEF after detailed routing. The maps show the selected seed."
+            : settings.seconds
+              ? "Sorted by setup slack. Search time includes inference. Repair reuses the same placement after clock synthesis."
+              : "Saved results at " +
+                settings.steps_per_cell +
+                " steps per cell for iterative methods."}{" "}
           HPWL is measured before legalization. The views show routed wire
           centerlines from DEF. Negative slack means a timing violation. TNS
           sums negative endpoint slack. Router DRC counts exclude foundry

@@ -3,6 +3,8 @@ import { Download, ExternalLink } from "lucide-react";
 import { Select, number } from "./views";
 
 const titles = {
+  crc16: "CRC-16",
+  priority32: "Priority encoder",
   shift64: "64-bit shifter",
   mac16: "16-bit MAC",
   bank64: "64-word register bank",
@@ -10,8 +12,18 @@ const titles = {
 function delta(v) {
   return (v > 0 ? "+" : "") + v.toFixed(1);
 }
-export default function Directed({ data, picker }) {
+export default function Directed({ data, picker, study }) {
   const { settings: s, rows } = data;
+  const closure = study === "v092";
+  const count = (stage, kind) =>
+    rows.filter((r) => r[stage + kind + "_ns"] >= 0).length;
+  const passes = (stage) =>
+    rows.filter(
+      (r) =>
+        r[stage + "setup_ns"] >= 0 &&
+        r[stage + "hold_ns"] >= 0 &&
+        !r[stage ? "original_overflow" : "overflow"],
+    ).length;
   const [ref, reference] = useState("timing-sa"),
     [design, choose] = useState(Object.keys(s.designs)[0]),
     [seed, pick] = useState("mean");
@@ -21,7 +33,8 @@ export default function Directed({ data, picker }) {
       (r) =>
         r.design === design && (seed === "mean" || String(r.seed) === seed),
     );
-  const pairs = s.analysis.pairs
+  const [before, setBefore] = useState(false);
+  const pairs = (before ? s.analysis.before_pairs : s.analysis.pairs)
     .filter((p) => p.reference === ref)
     .sort((a, b) => b.mean_ps - a.mean_ps);
   const bound =
@@ -47,16 +60,45 @@ export default function Directed({ data, picker }) {
         </div>
         <a
           className="download"
-          href="/api/physical?study=v091"
+          href={"/api/physical?study=" + study}
           download="timing-directed.json"
         >
           <Download size={15} /> Study JSON
         </a>
       </div>
+      {closure && (
+        <div className="repairSummary">
+          {["Setup pass", "Hold pass", "Both pass"].map((k, i) => {
+            const total = (prefix) =>
+              i === 2
+                ? passes(prefix)
+                : count(prefix, i === 0 ? "setup" : "hold");
+            return (
+              <div className="card" key={k}>
+                <span>{k}</span>
+                <strong>
+                  {total("before_")} → <b>{total("")}</b> / {rows.length}
+                </strong>
+                <small>Before → after global-route repair</small>
+              </div>
+            );
+          })}
+        </div>
+      )}
       <section className="card detail effects">
         <div className="row routeHeader">
           <h2>Setup slack gain · all designs</h2>
           <div className="actions">
+            {closure && s.analysis.before_pairs && (
+              <div className="segmented">
+                <button aria-pressed={before} onClick={() => setBefore(true)}>
+                  Before repair
+                </button>
+                <button aria-pressed={!before} onClick={() => setBefore(false)}>
+                  After repair
+                </button>
+              </div>
+            )}
             Compare with{" "}
             <Select
               aria-label="Reference method"
@@ -112,9 +154,10 @@ export default function Directed({ data, picker }) {
           </div>
         </div>
         <p>
-          Dots show mean paired differences after repair. Lines span 95%
-          bootstrap intervals across seeds within each design. An interval
-          crossing zero leaves the direction of the effect uncertain.
+          Dots show mean paired differences {before ? "before" : "after"}{" "}
+          repair. Lines span 95% bootstrap intervals across seeds within each
+          design. An interval crossing zero leaves the direction of the effect
+          uncertain.
         </p>
       </section>
       <section className="card detail">
@@ -152,6 +195,7 @@ export default function Directed({ data, picker }) {
               <tr>
                 {[
                   "Placement",
+                  ...(closure ? ["Prior setup (ps)", "Prior hold (ps)"] : []),
                   "Setup (ps)",
                   "Hold (ps)",
                   "Wire (µm)",
@@ -168,6 +212,12 @@ export default function Directed({ data, picker }) {
               {means.map(({ m, part, avg, slack }) => (
                 <tr key={m}>
                   <td>{s.labels[m]}</td>
+                  {closure && (
+                    <>
+                      <td>{delta(1000 * avg("before_setup_ns"))}</td>
+                      <td>{delta(1000 * avg("before_hold_ns"))}</td>
+                    </>
+                  )}
                   <td>{delta(slack)}</td>
                   <td>{delta(1000 * avg("hold_ns"))}</td>
                   <td>{number(avg("wire_um"))}</td>
@@ -193,7 +243,8 @@ export default function Directed({ data, picker }) {
                               part[0].i +
                               "/" +
                               k +
-                              ".rpt?study=v091"
+                              ".rpt?study=" +
+                              study
                             }
                           >
                             {k} <ExternalLink size={10} />
@@ -208,7 +259,10 @@ export default function Directed({ data, picker }) {
         <p>
           Timing uses global-route RC estimates after setup and hold repair.
           Both checks must pass with zero overflow to count. Select a seed for
-          path reports. Switch to v0.9 for detailed-route maps.
+          path reports.{" "}
+          {closure
+            ? "Choose v0.9.2 · Extracted for the detailed validation subset."
+            : "Switch to v0.9 for detailed-route maps."}
         </p>
       </section>
     </div>

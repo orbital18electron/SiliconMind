@@ -166,7 +166,7 @@ def experiment(root, setup, c, name, send):
         "fingerprints": fingerprints,
         "hardware": platform.machine(),
         "python": platform.python_version(),
-        "version": "0.9.1",
+        "version": "0.9.2",
         "results": [],
     }
     base = metrics(initial, reference)
@@ -264,11 +264,32 @@ def create_app(root: Path, static: Path | None = None):
 
     @app.get("/api/studies")
     def studies():
-        return [
-            s for s in ("v091", "v09", "v08") if (root / s / "summary.json").is_file()
+        keys = [
+            s
+            for s in ("v092", "v091", "v09", "v08")
+            if (root / s / "summary.json").is_file()
         ]
+        if "v092" in keys and (root / "v092" / "detail.json").is_file():
+            keys.insert(1, "v092-detail")
+        return keys
 
-    def physical(study: Literal["v08", "v09", "v091"] = "v08"):
+    def physical(study: Literal["v08", "v09", "v091", "v092", "v092-detail"] = "v08"):
+        if study == "v092-detail":
+            detail = root / "v092" / "detail.json"
+            if not detail.is_file():
+                raise HTTPException(404, "Missing detailed validation")
+            base = physical("v092")
+            data = json.loads(detail.read_text())
+            inputs = {r["folder"]: r for r in base["rows"]}
+            rows = [{**inputs[r["folder"]], **r} for r in data["rows"]]
+            settings = base["settings"]
+            settings.update(
+                methods=list(settings["labels"]),
+                period_ns=settings["clock_ns"],
+                designs={r["design"]: settings["designs"][r["design"]] for r in rows},
+                detail_flow=data["flow"],
+            )
+            return {"settings": settings, "rows": rows}
         path = root / study / "summary.json"
         if not path.is_file():
             raise HTTPException(404, f"No completed study in runs/{study}.")
@@ -282,18 +303,25 @@ def create_app(root: Path, static: Path | None = None):
         artifact: Literal[
             "geometry", "setup.rpt", "hold.rpt", "routed.def", "routed.spef", "drc.rpt"
         ],
-        study: Literal["v08", "v09", "v091"] = "v08",
+        study: Literal["v08", "v09", "v091", "v092", "v092-detail"] = "v08",
     ):
         from .openroad import routing_view
 
-        if study == "v091" and artifact not in {"setup.rpt", "hold.rpt"}:
+        if study in ("v091", "v092") and artifact not in {"setup.rpt", "hold.rpt"}:
             raise HTTPException(404, "Global-route timing reports only")
         rows = physical(study)["rows"]
         if not 0 <= index < len(rows):
             raise HTTPException(404, "Unknown routed placement")
-        home = (root / study).resolve()
+        home = (root / study.removesuffix("-detail")).resolve()
         folder = (home / rows[index]["folder"]).resolve()
-        path = folder / ("routed.def" if artifact == "geometry" else artifact)
+        base = (
+            folder / ("closed" if study == "v092" else "detail")
+            if study.startswith("v092")
+            else folder
+        )
+        if base.is_symlink():
+            raise HTTPException(404, "Missing routing artifact")
+        path = base / ("routed.def" if artifact == "geometry" else artifact)
         if folder.parent != home or not path.is_file() or path.is_symlink():
             raise HTTPException(404, "Missing routing artifact")
         if artifact == "geometry":

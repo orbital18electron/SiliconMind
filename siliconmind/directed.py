@@ -143,7 +143,18 @@ METHODS = {
 }
 
 
-def benchmark(output, design, training, platform, binary, seeds, seconds, jobs):
+def benchmark(
+    output,
+    design,
+    training,
+    platform,
+    binary,
+    seeds,
+    seconds,
+    jobs,
+    *,
+    closure_mode=False,
+):
     import gc
     import math
     import re
@@ -189,6 +200,14 @@ def benchmark(output, design, training, platform, binary, seeds, seconds, jobs):
         f: digest(platform / f) for f in PLATFORM
     }:
         raise ValueError("Regenerate training with matching flow and platform")
+    methods = METHODS
+    if closure_mode:
+        from . import closure, electrical
+
+        if old.get("closure") != digest(closure.CLOSE):
+            raise ValueError("Use prepare-092 for matched training labels")
+        methods = {k: METHODS[k] for k in ("indexed-sa", "timing-sa", "symmetric")}
+        methods["electrical"] = "Electrical SAGE"
     output.mkdir(parents=True)
     config = {
         "designs": hashes,
@@ -197,7 +216,7 @@ def benchmark(output, design, training, platform, binary, seeds, seconds, jobs):
         "version": subprocess.check_output([binary, "-version"], text=True).strip(),
         "seconds": seconds,
         "seeds": seeds,
-        "labels": METHODS,
+        "labels": methods,
         "jobs": jobs,
         "estimate_seconds": {},
         "retry_blocks": [],
@@ -211,8 +230,15 @@ def benchmark(output, design, training, platform, binary, seeds, seconds, jobs):
     }
     lib = library(platform / PLATFORM[2])
     models = {}
-    for k in ("directed", "symmetric"):
-        model = train(training, data["rows"], lib, k == "directed")
+    if closure_mode:
+        config.update(closure=digest(closure.CLOSE), stage="post_global_repair")
+        arcs = electrical.tables(platform / PLATFORM[2])
+    for k in ("symmetric", "electrical" if closure_mode else "directed"):
+        model = (
+            electrical.train(training, data["rows"], lib, arcs)
+            if k == "electrical"
+            else train(training, data["rows"], lib, k == "directed")
+        )
         models[k] = model
         (output / (k + ".json")).write_text(
             json.dumps({n: v.tolist() for n, v in model.state_dict().items()})
@@ -231,11 +257,27 @@ def benchmark(output, design, training, platform, binary, seeds, seconds, jobs):
         route(str(binary), platform, home, "estimate")
         sta = path_weights((home / "critical.rpt").read_text(), meta["signal_bit_ids"])
         config["estimate_seconds"][name] = perf_counter() - t
-        for model in models.values():
-            infer(model, start, topo)
+        if closure_mode:
+            signal_graph = electrical.graph(
+                c,
+                (home / "chip.v").read_text(),
+                (home / "pins.tcl").read_text(),
+                lib,
+                arcs,
+            )
+
+        def predict(
+            key, layout, topo=topo, signal=signal_graph if closure_mode else None
+        ):
+            if key == "electrical":
+                return electrical.infer(models[key], layout, signal)
+            return infer(models[key], layout, topo)
+
+        for key in models:
+            predict(key, start)
         for seed in seeds:
             start = initial(c, seed)
-            order = list(METHODS)
+            order = list(methods)
             Random(seed).shuffle(order)
             # Repeat a complete matched block if the scheduler interrupts a trial.
             for _attempt in range(3):
@@ -247,8 +289,8 @@ def benchmark(output, design, training, platform, binary, seeds, seconds, jobs):
                     if method == "timing-sa":
                         target = weighted(start, sta)
                     elif method != "indexed-sa":
-                        scores, _ = infer(
-                            models.get(method, models["directed"]), start, topo
+                        scores, _ = predict(
+                            "directed" if method == "hybrid" else method, start
                         )
                         if method == "hybrid":
                             scores = [
@@ -287,13 +329,14 @@ def benchmark(output, design, training, platform, binary, seeds, seconds, jobs):
                     "attempts": attempts,
                     "hpwl_um": Grid(placed).metrics().hpwl / 1000,
                 }
-                for k, model in models.items():
-                    row[k + "_prediction_ns"] = infer(model, placed, topo)[1]
+                for k in models:
+                    row[k + "_prediction_ns"] = predict(k, placed)[1]
                 print(folder.name, round(elapsed, 4), attempts, flush=True)
                 tasks.append(row)
     (output / "settings.json").write_text(json.dumps(config, indent=2))
     (output / "placements.json").write_text(json.dumps(tasks, indent=2))
-    evaluate(output, tasks, binary, platform, jobs)
+    runner = closure.evaluate if closure_mode else evaluate
+    runner(output, tasks, binary, platform, jobs)
     finish(output, config, tasks)
 
 
@@ -301,6 +344,9 @@ def finish(output, config, rows):
     import csv
 
     config["analysis"] = statistics(config, rows)
+    if config.get("stage") == "post_global_repair":
+        before = [dict(r, setup_ns=r["before_setup_ns"]) for r in rows]
+        config["analysis"]["before_pairs"] = statistics(config, before)["pairs"]
     with (output / "results.csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
         writer.writeheader()
@@ -315,9 +361,10 @@ def statistics(config, rows):
     from random import Random
     from statistics import fmean
 
+    methods = config.get("labels", METHODS)
     keys = {(r["design"], r["seed"], r["method"]): r for r in rows}
     expected = {
-        (d, s, m) for d in config["designs"] for s in config["seeds"] for m in METHODS
+        (d, s, m) for d in config["designs"] for s in config["seeds"] for m in methods
     }
     if (
         not expected
@@ -328,7 +375,7 @@ def statistics(config, rows):
         raise ValueError("Incomplete or duplicated paired study")
     result = []
     for reference in ("indexed-sa", "timing-sa", "symmetric"):
-        for name in METHODS:
+        for name in methods:
             if reference == name:
                 continue
             groups = []
@@ -363,7 +410,10 @@ def statistics(config, rows):
         "pairs": result,
         "prediction_mae_ps": {
             k: fmean(abs(r[k + "_prediction_ns"] - r["setup_ns"]) * 1000 for r in rows)
-            for k in ("directed", "symmetric")
+            for k in (
+                "electrical" if "electrical" in methods else "directed",
+                "symmetric",
+            )
         },
     }
 

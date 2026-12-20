@@ -191,3 +191,34 @@ def test_global_study(client, tmp_path):
     assert client.get("/api/studies").json() == ["v091"]
     assert client.get("/api/physical/0/setup.rpt?study=v091").text == "global"
     assert client.get("/api/physical/0/geometry?study=v091").status_code == 404
+
+
+def test_repair_and_extraction_reports(client, tmp_path):
+    root = tmp_path / "v092"
+    sample = root / "sample"
+    for phase in ("closed", "detail"):
+        (sample / phase).mkdir(parents=True)
+        (sample / phase / "setup.rpt").write_text(phase)
+    row = {
+        "folder": "sample",
+        "design": "crc16",
+        "seed": 47,
+        "method": "electrical",
+        "setup_ns": 1,
+    }
+    cfg = {
+        "clock_ns": 1,
+        "designs": {"crc16": "hash"},
+        "labels": {"electrical": "Electrical SAGE"},
+    }
+    (root / "summary.json").write_text(json.dumps({"rows": [row], "settings": cfg}))
+    (root / "detail.json").write_text(
+        json.dumps({"rows": [dict(row, setup_ns=2)], "flow": "x"})
+    )
+    assert client.get("/api/studies").json() == ["v092", "v092-detail"]
+    assert (
+        client.get("/api/physical?study=v092-detail").json()["rows"][0]["setup_ns"] == 2
+    )
+    assert client.get("/api/physical/0/setup.rpt?study=v092").text == "closed"
+    assert client.get("/api/physical/0/setup.rpt?study=v092-detail").text == "detail"
+    assert client.get("/api/physical/0/geometry?study=v092").status_code == 404
