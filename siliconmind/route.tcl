@@ -28,10 +28,21 @@ detailed_placement
 check_placement -verbose
 write_def legal.def
 estimate_parasitics -placement
+if {$::env(SM_PHASE) eq "estimate"} {
+    report_checks -path_delay max -group_path_count 20 -fields {net} -digits 5 > critical.rpt
+    exit
+}
 clock_tree_synthesis -root_buf CLKBUF_X3 -buf_list {CLKBUF_X1 CLKBUF_X2 CLKBUF_X3}
 detailed_placement
 check_placement -verbose
 set_propagated_clock [all_clocks]
+if {$::env(SM_PHASE) eq "repair"} {
+    estimate_parasitics -placement
+    repair_timing -setup
+    repair_timing -hold -allow_setup_violations
+    detailed_placement
+    check_placement -verbose
+}
 global_route -guide_file route.guide -verbose
 detailed_route -output_drc drc.rpt -or_seed 42
 if {![design_is_routed -verbose]} {error "Incomplete signal routing"}

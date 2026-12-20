@@ -77,3 +77,25 @@ SM_COMPLETE
     path.write_text("\nNETS 1 ; - n1 ( u0 QN ) ( u1 D ) ; END NETS")
     with pytest.raises(ValueError, match="connected"):
         measure(tmp_path)
+
+
+def test_routed_timing_path(tmp_path):
+    path = tmp_path / "routed.def"
+    path.write_text("""UNITS DISTANCE MICRONS 2000 ;
+DIEAREA ( 0 0 ) ( 100 200 ) ;
+NETS 3 ;
+ - clk ( PIN p2 ) ( u1 CK ) + USE CLOCK
+ + ROUTED metal4 ( 2 4 ) ( * 10 ) ;
+ - data ( u1 Q ) ( u2 D ) + USE SIGNAL
+ + ROUTED metal3 ( 4 5 ) ( 7 * ) ;
+ - input ( PIN p3 ) ( hold106 A ) + USE SIGNAL
+ + ROUTED metal2 ( 7 9 ) ( * 13 ) ;
+END NETS
+""")
+    (tmp_path / "setup.rpt").write_text(
+        "^ u1/CK (DFF)\nv u1/Q (DFF)\ndata arrival time\n^ p3 (in)"
+    )
+    (tmp_path / "hold.rpt").write_text("^ p3 (in)\ndata arrival time")
+    view = routing_view(path)
+    assert view["setup"] == {"3": [[4, 5, 7, 5]]}
+    assert view["hold"] == {"2": [[7, 9, 7, 13]]}

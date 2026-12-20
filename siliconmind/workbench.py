@@ -166,7 +166,7 @@ def experiment(root, setup, c, name, send):
         "fingerprints": fingerprints,
         "hardware": platform.machine(),
         "python": platform.python_version(),
-        "version": "0.8.0",
+        "version": "0.9.0",
         "results": [],
     }
     base = metrics(initial, reference)
@@ -262,10 +262,14 @@ def create_app(root: Path, static: Path | None = None):
             "benchmark": json.loads(bench.read_text()) if bench.exists() else None,
         }
 
-    def physical():
-        path = root / "v08" / "summary.json"
+    @app.get("/api/studies")
+    def studies():
+        return [s for s in ("v09", "v08") if (root / s / "summary.json").is_file()]
+
+    def physical(study: Literal["v08", "v09"] = "v08"):
+        path = root / study / "summary.json"
         if not path.is_file():
-            raise HTTPException(404, "Run the OpenROAD study in runs/v08 first.")
+            raise HTTPException(404, f"No completed study in runs/{study}.")
         return json.loads(path.read_text())
 
     app.get("/api/physical")(physical)
@@ -276,13 +280,14 @@ def create_app(root: Path, static: Path | None = None):
         artifact: Literal[
             "geometry", "setup.rpt", "hold.rpt", "routed.def", "routed.spef", "drc.rpt"
         ],
+        study: Literal["v08", "v09"] = "v08",
     ):
         from .openroad import routing_view
 
-        rows = physical()["rows"]
+        rows = physical(study)["rows"]
         if not 0 <= index < len(rows):
             raise HTTPException(404, "Unknown routed placement")
-        home = (root / "v08").resolve()
+        home = (root / study).resolve()
         folder = (home / rows[index]["folder"]).resolve()
         path = folder / ("routed.def" if artifact == "geometry" else artifact)
         if folder.parent != home or not path.is_file() or path.is_symlink():

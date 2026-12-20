@@ -14,7 +14,13 @@ const colors = [
   "#d5a7af",
   "#db90b9",
 ];
-const titles = { accum: "Accumulator", fifo: "FIFO", gcd: "GCD" };
+const titles = {
+  mac8: "MAC 8-bit",
+  fifo16: "FIFO 16×8",
+  accum: "Accumulator",
+  fifo: "FIFO",
+  gcd: "GCD",
+};
 function slack(ns) {
   return (
     <span style={{ color: ns < 0 ? "#ff9a8a" : "#6fe4c6" }}>
@@ -23,15 +29,16 @@ function slack(ns) {
     </span>
   );
 }
-function Route({ row, slot, layer, clock, options, change, methods }) {
+function Route({ study, row, slot, layer, mode, options, change, methods }) {
   const [view, set] = useState(null),
     [error, fail] = useState("");
   const url = "/api/physical/" + row.index + "/";
+  const query = "?study=" + study;
   useEffect(() => {
     const ctrl = new AbortController();
     set(null);
     fail("");
-    fetch(url + "geometry", { signal: ctrl.signal })
+    fetch(url + "geometry" + query, { signal: ctrl.signal })
       .then((r) => {
         if (!r.ok) throw Error("Routed DEF unavailable");
         return r.json();
@@ -41,7 +48,7 @@ function Route({ row, slot, layer, clock, options, change, methods }) {
         if (!ctrl.signal.aborted) fail(e.message);
       });
     return () => ctrl.abort();
-  }, [url]);
+  }, [url, query]);
   const draw = (group, isClock) =>
     Object.entries(group)
       .filter(([k]) => layer === "all" || layer === k)
@@ -85,8 +92,12 @@ function Route({ row, slot, layer, clock, options, change, methods }) {
             aria-label={methods[row.method] + " routed wires"}
           >
             <g transform={"translate(0 " + view.height + ") scale(1 -1)"}>
-              {!clock && draw(view.signal, false)}
-              {draw(view.clock, true)}
+              {mode !== 1 && (
+                <g opacity={mode > 1 ? 0.09 : 1}>{draw(view.signal, false)}</g>
+              )}
+              {mode <= 1
+                ? draw(view.clock, true)
+                : draw(mode === 2 ? view.setup : view.hold, false)}
             </g>
           </svg>
         ) : (
@@ -113,7 +124,12 @@ function Route({ row, slot, layer, clock, options, change, methods }) {
       <div className="files">
         {["setup.rpt", "hold.rpt", "routed.def", "routed.spef", "drc.rpt"].map(
           (path, i) => (
-            <a href={url + path} target="_blank" rel="noreferrer" key={path}>
+            <a
+              href={url + path + query}
+              target="_blank"
+              rel="noreferrer"
+              key={path}
+            >
               {["Setup", "Hold", "DEF", "SPEF", "DRC"][i]}
               <ExternalLink size={12} />
             </a>
@@ -125,30 +141,64 @@ function Route({ row, slot, layer, clock, options, change, methods }) {
 }
 
 export default function Physical({ methods }) {
+  const [studies, setStudies] = useState(null),
+    [study, change] = useState("");
+  useEffect(() => {
+    fetch("/api/studies")
+      .then((r) => r.json())
+      .then((list) => {
+        change(list[0]);
+        setStudies(list);
+      })
+      .catch(() => setStudies([]));
+  }, []);
+  if (!studies) return <p>Loading studies…</p>;
+  if (!studies.length)
+    return (
+      <p>
+        Run siliconmind openroad runs/v08 or siliconmind benchmark-09 runs/v09
+        to view a study.
+      </p>
+    );
+  return (
+    <Study
+      key={study}
+      study={study}
+      studies={studies}
+      change={change}
+      methods={methods}
+    />
+  );
+}
+function Study({ methods, study, studies, change }) {
+  const [means, showMeans] = useState(false);
   const [data, load] = useState(null),
     [error, fail] = useState(""),
     [design, choose] = useState(""),
     [seed, select] = useState(0),
     [pair, pick] = useState([]),
     [layer, filter] = useState("all"),
-    [clock, toggle] = useState(false);
+    [mode, toggle] = useState(0);
   useEffect(() => {
-    fetch("/api/physical")
+    fetch("/api/physical?study=" + study)
       .then(async (r) => {
-        if (!r.ok)
-          throw Error(
-            "No completed local study. Run siliconmind openroad runs/v08 with mapped Yosys designs, then reopen this tab.",
-          );
+        if (!r.ok) throw Error("Could not read the selected routing study.");
         return r.json();
       })
       .then((d) => {
         const { methods: m, designs, seeds } = d.settings;
         choose(Object.keys(designs)[0]);
         select(seeds[0]);
-        const a = m.includes("gasa-064") ? "gasa-064" : m[0];
-        const b = a !== "indexed-sa" && m.includes("indexed-sa")
-          ? "indexed-sa"
-          : m.find((k) => k !== a);
+        const a = m.includes("timing-gasa")
+          ? "timing-gasa"
+          : m.includes("gasa-064")
+            ? "gasa-064"
+            : m[0];
+        const b = m.includes("timing-sa")
+          ? "timing-sa"
+          : a !== "indexed-sa" && m.includes("indexed-sa")
+            ? "indexed-sa"
+            : m.find((k) => k !== a);
         pick([...new Set([a, b].filter(Boolean))]);
         load(d);
       })
@@ -161,14 +211,39 @@ export default function Physical({ methods }) {
       </section>
     );
   const { settings, rows } = data;
+  methods = settings.labels || methods;
   const subset = rows
     .map((r, index) => ({ ...r, index }))
     .filter((r) => r.design === design && r.seed === seed)
     .sort((a, b) => a.wire_um - b.wire_um);
+  const average = (method) => {
+    const group = rows.filter(
+      (r) => r.design === design && r.method === method,
+    );
+    const result = { method };
+    for (const key of Object.keys(group[0]))
+      if (typeof group[0][key] === "number")
+        result[key] = group.reduce((sum, r) => sum + r[key], 0) / group.length;
+    return result;
+  };
+  const table = (means ? settings.methods.map(average) : subset).sort((a, b) =>
+    settings.seconds ? b.setup_ns - a.setup_ns : a.wire_um - b.wire_um,
+  );
   return (
     <div className="visual">
       <div className="tools routeTools">
         <div className="actions">
+          <Select
+            aria-label="Study"
+            value={study}
+            onChange={(e) => change(e.target.value)}
+          >
+            {studies.map((s) => (
+              <option key={s} value={s}>
+                {s === "v09" ? "v0.9 · Timed" : "v0.8 · Steps"}
+              </option>
+            ))}
+          </Select>
           <Select
             value={design}
             aria-label="Mapped design"
@@ -194,15 +269,17 @@ export default function Physical({ methods }) {
         </div>
         <div className="actions">
           <div className="segmented">
-            {["All nets", "Clock only"].map((name, i) => (
-              <button
-                key={name}
-                aria-pressed={clock === !!i}
-                onClick={() => toggle(!!i)}
-              >
-                {name}
-              </button>
-            ))}
+            {["All nets", "Clock only", "Setup nets", "Hold nets"].map(
+              (name, i) => (
+                <button
+                  key={name}
+                  aria-pressed={mode === i}
+                  onClick={() => toggle(i)}
+                >
+                  {name}
+                </button>
+              ),
+            )}
           </div>
           <Select
             value={layer}
@@ -228,15 +305,28 @@ export default function Physical({ methods }) {
           {settings.period_ns} ns clock · typical corner
         </span>
         <span>OpenROAD {settings.version}</span>
+        {settings.seconds && (
+          <span>
+            {settings.seconds} s per placement · {settings.seeds.length} seeds
+          </span>
+        )}
       </div>
+      {mode > 1 && (
+        <div className="routeMeta">
+          Highlighted wires include all branches of nets on the worst{" "}
+          {mode === 2 ? "setup" : "hold"} data path. Open the report below each
+          map for individual delays.
+        </div>
+      )}
       <div className="panels">
         {pair.map((m, i) => (
           <Route
             key={i}
+            study={study}
             row={subset.find((r) => r.method === m)}
             slot={i}
             layer={layer}
-            clock={clock}
+            mode={mode}
             methods={methods}
             options={settings.methods.filter((k) => k !== pair[1 - i])}
             change={(v) => pick(pair.map((k, j) => (j === i ? v : k)))}
@@ -256,9 +346,21 @@ export default function Physical({ methods }) {
         </span>
       </div>
       <section className="card detail">
-        <div className="row">
+        <div className="row routeHeader">
           <h2>Post-route measurements</h2>
-          <a className="download" href="/api/physical" download="openroad.json">
+          <div className="segmented">
+            <button aria-pressed={!means} onClick={() => showMeans(false)}>
+              Seed {seed}
+            </button>
+            <button aria-pressed={means} onClick={() => showMeans(true)}>
+              Mean of {settings.seeds.length}
+            </button>
+          </div>
+          <a
+            className="download"
+            href={"/api/physical?study=" + study}
+            download="openroad.json"
+          >
             <Download size={15} />
             Study JSON
           </a>
@@ -269,6 +371,7 @@ export default function Physical({ methods }) {
               <tr>
                 {[
                   "Placement",
+                  ...(settings.seconds ? ["Moves tried", "Time (ms)"] : []),
                   "HPWL (µm)",
                   "Routed (µm)",
                   "Vias",
@@ -283,13 +386,19 @@ export default function Physical({ methods }) {
               </tr>
             </thead>
             <tbody>
-              {subset.map((r) => (
+              {table.map((r) => (
                 <tr key={r.method}>
                   <td>{methods[r.method]}</td>
+                  {settings.seconds && (
+                    <>
+                      <td>{number(Math.round(r.attempts))}</td>
+                      <td>{number(r.elapsed_s * 1000)}</td>
+                    </>
+                  )}
                   <td>{number(r.hpwl_um)}</td>
                   <td>{number(r.wire_um)}</td>
                   <td>{number(r.vias)}</td>
-                  <td>{r.drc}</td>
+                  <td>{number(r.drc)}</td>
                   <td>{slack(r.setup_ns)}</td>
                   <td>{slack(r.hold_ns)}</td>
                   <td>{slack(r.setup_tns_ns)}</td>
@@ -300,11 +409,15 @@ export default function Physical({ methods }) {
           </table>
         </div>
         <p>
-          Saved results at {settings.steps_per_cell} steps per cell for
-          iterative methods. HPWL is measured before legalization. The views
-          show routed wire centerlines from DEF. Negative slack means a timing
-          violation. TNS sums negative endpoint slack. Router DRC counts exclude
-          foundry sign-off checks.
+          {settings.seconds
+            ? "Sorted by setup slack. Search time includes inference. Repair reuses the same placement after clock synthesis."
+            : "Saved results at " +
+              settings.steps_per_cell +
+              " steps per cell for iterative methods."}{" "}
+          HPWL is measured before legalization. The views show routed wire
+          centerlines from DEF. Negative slack means a timing violation. TNS
+          sums negative endpoint slack. Router DRC counts exclude foundry
+          sign-off checks.
         </p>
       </section>
     </div>

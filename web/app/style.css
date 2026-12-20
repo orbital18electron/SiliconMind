@@ -1125,3 +1125,14 @@ dialog .saved svg:last-child {
     font-size: 11px;
   }
 }
+.routeTools,
+.routeHeader,
+.routeTools .actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 740px) {
+  .routeTools .segmented button {
+    font-size: 11px;
+    padding-inline: 6px;
+  }
+}

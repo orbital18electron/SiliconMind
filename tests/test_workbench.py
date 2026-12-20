@@ -166,3 +166,18 @@ def test_physical_artifacts(client, tmp_path):
     assert client.get("/api/physical/0/settings.json").status_code == 422
     for i in [-1, 1, 2]:
         assert client.get(f"/api/physical/{i}/setup.rpt").status_code == 404
+
+
+def test_study_switch(client, tmp_path):
+    for key in ("v08", "v09"):
+        root = tmp_path / key
+        (root / "example").mkdir(parents=True)
+        (root / "summary.json").write_text(
+            json.dumps({"rows": [{"folder": "example"}]})
+        )
+        (root / "example" / "setup.rpt").write_text(key)
+    assert client.get("/api/studies").json() == ["v09", "v08"]
+    path = "/api/physical/0/setup.rpt"
+    assert client.get(path).text == "v08"
+    assert client.get(path + "?study=v09").text == "v09"
+    assert client.get(path + "?study=other").status_code == 422

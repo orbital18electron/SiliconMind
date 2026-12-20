@@ -1,3 +1,4 @@
+import subprocess
 from argparse import ArgumentParser
 from pathlib import Path
 
@@ -27,6 +28,32 @@ def main(argv: list[str] | None = None) -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     from .openroad import METHODS
 
+    paired = commands.add_parser(
+        "report-09", help="Recompute paired timing effects from a completed study"
+    )
+    paired.add_argument("output", type=Path)
+    timed = commands.add_parser(
+        "benchmark-09", help="Equal-time timing-aware placement and OpenROAD evaluation"
+    )
+    timed.add_argument("output", type=Path)
+    timed.add_argument(
+        "--design",
+        action="append",
+        nargs=2,
+        required=True,
+        metavar=("TOP", "YOSYS_JSON"),
+    )
+    timed.add_argument("--binary", default="openroad")
+    timed.add_argument("--platform", type=Path, default=Path("runs/orfs"))
+    timed.add_argument(
+        "--quality", type=Path, default=Path("runs/v063-graph/quality.json")
+    )
+    timed.add_argument("--training", type=Path, default=Path("runs/v08"))
+    timed.add_argument("--seeds", nargs="+", type=int, default=[42, 43, 44])
+    timed.add_argument("--seconds", type=float, default=1.5)
+    timed.add_argument("--period", type=float, default=1.0)
+    timed.add_argument("--jobs", type=int, default=1)
+    timed.add_argument("--repair", action="store_true")
     physical = commands.add_parser(
         "openroad",
         help="Legalize, synthesize clocks, route and time mapped Nangate45 designs",
@@ -214,6 +241,16 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
+        if args.command == "report-09":
+            from .timing import report
+
+            report(args.output)
+            return
+        if args.command == "benchmark-09":
+            from .timing import study as timing_study
+
+            timing_study(**{k: v for k, v in vars(args).items() if k != "command"})
+            return
         if args.command == "openroad":
             from .openroad import study as route_study
 
@@ -383,7 +420,7 @@ def main(argv: list[str] | None = None) -> None:
         if e.name != "torch":
             raise
         parser.error("Install the ml extra for GraphSAGE")
-    except (ValueError, OSError) as e:
+    except (ValueError, OSError, subprocess.SubprocessError) as e:
         parser.error(str(e))
 
 

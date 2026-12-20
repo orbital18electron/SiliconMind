@@ -202,18 +202,23 @@ def measure(folder):
     return result
 
 
-def route(binary, platform, folder):
+def route(binary, platform, folder, phase="route"):
     with (folder / "openroad.log").open("w") as log:
         subprocess.run(
             [binary, "-no_init", "-exit", "-threads", "1", str(SCRIPT.resolve())],
-            env={**os.environ, "SM_PLATFORM": str(platform.resolve())},
+            env={
+                **os.environ,
+                "SM_PHASE": phase,
+                "SM_PLATFORM": str(platform.resolve()),
+            },
             cwd=folder,
             stdout=log,
             stderr=subprocess.STDOUT,
             timeout=300,
             check=True,
         )
-    return measure(folder)
+    if phase != "estimate":
+        return measure(folder)
 
 
 def placement(c, seed, method, model, steps):
@@ -355,6 +360,20 @@ def routing_view(path: Path):
         raise ValueError("Missing DEF geometry")
     segments = {}
     clocks = {}
+    # Match actual routed pins (including inserted buffers). A reported net
+    # may fan out, so show its complete tree, not an inferred branch.
+    paths = {"setup": {}, "hold": {}}
+    pins = {}
+    for kind in paths:
+        report = path.with_name(kind + ".rpt")
+        if not report.is_file() or report.is_symlink():
+            continue
+        arrival = report.read_text().partition("data arrival time")[0]
+        pins[kind] = set(re.findall(r"[\^v] (\w+)/(\w+) ", arrival))
+        pins[kind].update(
+            ("PIN", p) for p in re.findall(r"[\^v] (p\d+) \((?:in|out)\)", arrival)
+        )
+    selected = set()
     clock = False
     section = text.split("\nNETS ", 1)[1].split("END NETS", 1)[0]
     line_pattern = re.compile(
@@ -363,6 +382,10 @@ def routing_view(path: Path):
     for line in section.splitlines():
         if line.lstrip().startswith("- "):
             clock = False
+            selected.clear()
+        if "(" in line and "ROUTED" not in line and "NEW" not in line:
+            endpoints = set(re.findall(r"\( (\w+) (\w+) \)", line))
+            selected.update(k for k, reported in pins.items() if reported & endpoints)
         if "+ USE CLOCK" in line:
             clock = True
         match = line_pattern.search(line)
@@ -372,12 +395,16 @@ def routing_view(path: Path):
             dest.setdefault(layer, []).append(
                 [int(x), int(y), int(x if a == "*" else a), int(y if b == "*" else b)]
             )
+            if not clock:
+                for k in selected:
+                    paths[k].setdefault(layer, []).append(dest[layer][-1])
     if not segments:
         raise ValueError("No routing segments")
     return {
         "width": int(die[1]),
         "height": int(die[2]),
         "units": int(units[1]),
+        **paths,
         "signal": segments,
         "clock": clocks,
     }

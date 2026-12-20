@@ -12,5 +12,5 @@
 - **0.6.4** — Index legal space, batch predictions and measure adaptive guidance under equal runtime. See [results](docs/v064.md).
 - **0.7** — Run a local FastAPI and Next.js workbench for placement, heatmaps, move predictions and saved comparisons. See the [guide](docs/v07.md).
 - **0.8** — Route mapped placements with OpenROAD, extract parasitics and compare setup and hold timing. See the [study](docs/v08.md).
-- **0.9** — Run benchmarks and ablation studies.
+- **0.9** — Compare timing-aware SA, GraphSAGE and timing repair under equal search budgets. See the [benchmark](docs/v09.md).
 - **1.0** — Prepare a public release and preliminary research paper.
