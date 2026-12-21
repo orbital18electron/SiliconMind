@@ -193,8 +193,9 @@ def test_global_study(client, tmp_path):
     assert client.get("/api/physical/0/geometry?study=v091").status_code == 404
 
 
-def test_repair_and_extraction_reports(client, tmp_path):
-    root = tmp_path / "v092"
+@pytest.mark.parametrize("study", ["v092", "v093"])
+def test_repair_and_extraction_reports(client, tmp_path, study):
+    root = tmp_path / study
     sample = root / "sample"
     for phase in ("closed", "detail"):
         (sample / phase).mkdir(parents=True)
@@ -215,10 +216,13 @@ def test_repair_and_extraction_reports(client, tmp_path):
     (root / "detail.json").write_text(
         json.dumps({"rows": [dict(row, setup_ns=2)], "flow": "x"})
     )
-    assert client.get("/api/studies").json() == ["v092", "v092-detail"]
+    assert client.get("/api/studies").json() == [study, study + "-detail"]
     assert (
-        client.get("/api/physical?study=v092-detail").json()["rows"][0]["setup_ns"] == 2
+        client.get(f"/api/physical?study={study}-detail").json()["rows"][0]["setup_ns"]
+        == 2
     )
-    assert client.get("/api/physical/0/setup.rpt?study=v092").text == "closed"
-    assert client.get("/api/physical/0/setup.rpt?study=v092-detail").text == "detail"
-    assert client.get("/api/physical/0/geometry?study=v092").status_code == 404
+    assert client.get(f"/api/physical/0/setup.rpt?study={study}").text == "closed"
+    assert (
+        client.get(f"/api/physical/0/setup.rpt?study={study}-detail").text == "detail"
+    )
+    assert client.get(f"/api/physical/0/geometry?study={study}").status_code == 404

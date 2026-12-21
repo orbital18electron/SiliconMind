@@ -15,4 +15,5 @@
 - **0.9** — Compare timing-aware SA, GraphSAGE and timing repair under equal search budgets. See the [benchmark](docs/v09.md).
 - **0.9.1** — Train direction-aware GraphSAGE on Liberty features and benchmark five methods across 75 placements. See the [validation study](docs/v091.md).
 - **0.9.2** — Model fixed ports and Liberty pin arcs, reroute after timing repair and compare extracted timing. See the [study](docs/v092.md).
+- **0.9.3** — Learn setup and hold changes from repair and compare hybrid optimization with matched classical search. See the [benchmark](docs/v093.md).
 - **1.0** — Prepare a public release and preliminary research paper.

@@ -3,6 +3,7 @@ import { Download, ExternalLink } from "lucide-react";
 import { Select, number } from "./views";
 
 const titles = {
+  satadd: "Saturating adder",
   crc16: "CRC-16",
   priority32: "Priority encoder",
   shift64: "64-bit shifter",
@@ -14,7 +15,8 @@ function delta(v) {
 }
 export default function Directed({ data, picker, study }) {
   const { settings: s, rows } = data;
-  const closure = study === "v092";
+  const repair = s.analysis.repair;
+  const closure = study === "v092" || study === "v093";
   const count = (stage, kind) =>
     rows.filter((r) => r[stage + kind + "_ns"] >= 0).length;
   const passes = (stage) =>
@@ -105,11 +107,13 @@ export default function Directed({ data, picker, study }) {
               value={ref}
               onChange={(e) => reference(e.target.value)}
             >
-              {["timing-sa", "indexed-sa", "symmetric"].map((k) => (
-                <option key={k} value={k}>
-                  {s.labels[k]}
-                </option>
-              ))}
+              {[...new Set(s.analysis.pairs.map((p) => p.reference))].map(
+                (k) => (
+                  <option key={k} value={k}>
+                    {s.labels[k]}
+                  </option>
+                ),
+              )}
             </Select>
           </div>
         </div>
@@ -198,6 +202,7 @@ export default function Directed({ data, picker, study }) {
                   ...(closure ? ["Prior setup (ps)", "Prior hold (ps)"] : []),
                   "Setup (ps)",
                   "Hold (ps)",
+                  ...(repair ? ["Guided moves", "Guarded"] : []),
                   "Wire (µm)",
                   "Overflow",
                   "Attempts",
@@ -220,6 +225,22 @@ export default function Directed({ data, picker, study }) {
                   )}
                   <td>{delta(slack)}</td>
                   <td>{delta(1000 * avg("hold_ns"))}</td>
+                  {repair && (
+                    <>
+                      <td>{number(Math.round(avg("guided")))}</td>
+                      <td>
+                        {
+                          part.filter(
+                            (r) =>
+                              !r.overflow &&
+                              r.setup_ns >= s.setup_margin_ns &&
+                              r.hold_ns >= s.hold_guard_ns,
+                          ).length
+                        }{" "}
+                        / {part.length}
+                      </td>
+                    </>
+                  )}
                   <td>{number(avg("wire_um"))}</td>
                   <td>{number(avg("overflow"))}</td>
                   <td>{number(Math.round(avg("attempts")))}</td>
@@ -260,11 +281,45 @@ export default function Directed({ data, picker, study }) {
           Timing uses global-route RC estimates after setup and hold repair.
           Both checks must pass with zero overflow to count. Select a seed for
           path reports.{" "}
-          {closure
-            ? "Choose v0.9.2 · Extracted for the detailed validation subset."
-            : "Switch to v0.9 for detailed-route maps."}
+          {repair
+            ? "Guarded placements also retain 70 ps setup and 5 ps hold. Guided moves count proposed relocations. Choose v0.9.3 · Extracted for detailed routing."
+            : closure
+              ? "Choose v0.9.2 · Extracted for the detailed validation subset."
+              : "Switch to v0.9 for detailed-route maps."}
         </p>
       </section>
+      {repair && (
+        <section className="card detail">
+          <h2>Repair prediction · all placements</h2>
+          <p>
+            Mean absolute error in the change in worst slack. Smaller values
+            indicate more accurate predictions. Compare with a constant
+            prediction from the training set and with no change.
+          </p>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Check</th>
+                  <th>GraphSAGE</th>
+                  <th>Training median</th>
+                  <th>No change</th>
+                </tr>
+              </thead>
+              <tbody>
+                {["setup", "hold"].map((k) => (
+                  <tr key={k}>
+                    <td>{k === "setup" ? "Setup" : "Hold"}</td>
+                    <td>{repair[k + "_mae_ps"].toFixed(1)} ps</td>
+                    <td>{repair[k + "_median_mae_ps"].toFixed(1)} ps</td>
+                    <td>{repair[k + "_zero_mae_ps"].toFixed(1)} ps</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

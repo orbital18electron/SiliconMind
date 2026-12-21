@@ -190,7 +190,7 @@ function Study({ methods, study, studies, change }) {
         return r.json();
       })
       .then((d) => {
-        if (study === "v091" || study === "v092") {
+        if (["v091", "v092", "v093"].includes(study)) {
           load(d);
           return;
         }
@@ -200,13 +200,15 @@ function Study({ methods, study, studies, change }) {
           d.rows.find((r) => r.design === Object.keys(designs)[0])?.seed ??
             seeds[0],
         );
-        const a = m.includes("electrical")
-          ? "electrical"
-          : m.includes("timing-gasa")
-            ? "timing-gasa"
-            : m.includes("gasa-064")
-              ? "gasa-064"
-              : m[0];
+        const a = m.includes("repair-hybrid")
+          ? "repair-hybrid"
+          : m.includes("electrical")
+            ? "electrical"
+            : m.includes("timing-gasa")
+              ? "timing-gasa"
+              : m.includes("gasa-064")
+                ? "gasa-064"
+                : m[0];
         const b = m.includes("timing-sa")
           ? "timing-sa"
           : a !== "indexed-sa" && m.includes("indexed-sa")
@@ -232,21 +234,25 @@ function Study({ methods, study, studies, change }) {
     >
       {studies.map((s) => (
         <option key={s} value={s}>
-          {s === "v092"
-            ? "v0.9.2 · Closure"
-            : s === "v092-detail"
-              ? "v0.9.2 · Extracted"
-              : s === "v091"
-                ? "v0.9.1 · Directed"
-                : s === "v09"
-                  ? "v0.9 · Timed"
-                  : "v0.8 · Steps"}
+          {s === "v093"
+            ? "v0.9.3 · Hybrid"
+            : s === "v093-detail"
+              ? "v0.9.3 · Extracted"
+              : s === "v092"
+                ? "v0.9.2 · Closure"
+                : s === "v092-detail"
+                  ? "v0.9.2 · Extracted"
+                  : s === "v091"
+                    ? "v0.9.1 · Directed"
+                    : s === "v09"
+                      ? "v0.9 · Timed"
+                      : "v0.8 · Steps"}
         </option>
       ))}
     </Select>
   );
-  if (study === "v091" || study === "v092")
-    return <Directed picker={picker} data={data} study={study} />;
+  if (["v091", "v092", "v093"].includes(study))
+    return <Directed key={study} picker={picker} data={data} study={study} />;
   methods = settings.labels || methods;
   const availableSeeds = (key) =>
     [...new Set(rows.filter((r) => r.design === key).map((r) => r.seed))].sort(
@@ -448,7 +454,7 @@ function Study({ methods, study, studies, change }) {
           </table>
         </div>
         <p>
-          {study === "v092-detail"
+          {study.endsWith("-detail")
             ? "Extracted SPEF after detailed routing. The maps show the selected seed."
             : settings.seconds
               ? "Sorted by setup slack. Search time includes inference. Repair reuses the same placement after clock synthesis."

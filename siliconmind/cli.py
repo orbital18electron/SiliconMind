@@ -29,6 +29,10 @@ def main(argv: list[str] | None = None) -> None:
     from .openroad import METHODS
 
     for cmd, desc in [
+        ("prepare-093", "Expand training and measure paired timing repair changes"),
+        ("benchmark-093", "Compare repair hybrid with Timing SA and GraphSAGE"),
+        ("report-093", "Recompute hybrid statistics"),
+        ("detail-093", "Extract matched hybrid study placements"),
         ("report-092", "Rebuild matched before and after repair intervals"),
         ("prepare-092", "Build post-global-route training labels from v0.9.1"),
         ("benchmark-092", "Compare electrical GraphSAGE after post-route repair"),
@@ -39,18 +43,27 @@ def main(argv: list[str] | None = None) -> None:
     ]:
         advanced = commands.add_parser(cmd, help=desc)
         advanced.add_argument("output", type=Path)
-        if cmd in ("report-091", "report-092"):
+        if cmd in ("report-091", "report-092", "report-093"):
             continue
         advanced.add_argument(
             "--binary", type=Path, default=Path("runs/v08-tools/env/bin/openroad")
         )
         advanced.add_argument("--platform", type=Path, default=Path("runs/orfs"))
         advanced.add_argument("--jobs", type=int, default=3)
-        if cmd == "prepare-092":
+        if cmd in ("prepare-092", "prepare-093"):
+            if cmd == "prepare-093":
+                advanced.add_argument(
+                    "--design",
+                    dest="expand",
+                    action="append",
+                    nargs=2,
+                    required=True,
+                    metavar=("TOP", "YOSYS_JSON"),
+                )
             advanced.add_argument(
                 "--source", type=Path, default=Path("runs/v091-training")
             )
-        elif cmd == "detail-092":
+        elif cmd in ("detail-092", "detail-093"):
             advanced.add_argument(
                 "--design",
                 action="append",
@@ -77,7 +90,9 @@ def main(argv: list[str] | None = None) -> None:
                 "--training",
                 type=Path,
                 default=Path(
-                    "runs/v092-training"
+                    "runs/v093-training"
+                    if cmd == "benchmark-093"
+                    else "runs/v092-training"
                     if cmd == "benchmark-092"
                     else "runs/v091-training"
                 ),
@@ -87,7 +102,9 @@ def main(argv: list[str] | None = None) -> None:
                 "--seeds",
                 nargs="+",
                 type=int,
-                default=list(range(47, 52))
+                default=list(range(52, 57))
+                if cmd == "benchmark-093"
+                else list(range(47, 52))
                 if cmd == "benchmark-092"
                 else [42, 43, 44, 45, 46],
             )
@@ -304,16 +321,29 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
-        if args.command == "report-092":
+        if args.command in ("report-092", "report-093"):
             from .directed import report as closure_report
 
             closure_report(args.output)
             return
-        if args.command in {"prepare-092", "benchmark-092", "detail-092"}:
+        if args.command in {
+            "prepare-092",
+            "benchmark-092",
+            "detail-092",
+            "prepare-093",
+            "benchmark-093",
+            "detail-093",
+        }:
             from . import closure, directed
 
             kwargs = {k: v for k, v in vars(args).items() if k != "command"}
-            if args.command == "benchmark-092":
+            if args.command == "benchmark-093":
+                directed.benchmark(**kwargs, repair_mode=True)
+            elif args.command == "prepare-093":
+                from .hybrid import SETUP_MARGIN
+
+                closure.prepare(**kwargs, margin=SETUP_MARGIN)
+            elif args.command == "benchmark-092":
                 directed.benchmark(**kwargs, closure_mode=True)
             elif args.command == "prepare-092":
                 closure.prepare(**kwargs)

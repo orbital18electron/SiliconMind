@@ -154,6 +154,7 @@ def benchmark(
     jobs,
     *,
     closure_mode=False,
+    repair_mode=False,
 ):
     import gc
     import math
@@ -200,14 +201,26 @@ def benchmark(
         f: digest(platform / f) for f in PLATFORM
     }:
         raise ValueError("Regenerate training with matching flow and platform")
+    margin = 0.0
+    if repair_mode:
+        from . import hybrid, repair_model
+
+        closure_mode = True
+        margin = hybrid.SETUP_MARGIN
     methods = METHODS
     if closure_mode:
         from . import closure, electrical
 
-        if old.get("closure") != digest(closure.CLOSE):
-            raise ValueError("Use prepare-092 for matched training labels")
+        if (
+            old.get("closure") not in (closure.LEGACY_CLOSE, digest(closure.CLOSE))
+            or old.get("setup_margin_ns", 0.0) != margin
+        ):
+            raise ValueError("Use matching prepare command for matched training labels")
         methods = {k: METHODS[k] for k in ("indexed-sa", "timing-sa", "symmetric")}
         methods["electrical"] = "Electrical SAGE"
+    if repair_mode:
+        del methods["indexed-sa"]
+        methods.update({"targeted-sa": "Targeted SA", "repair-hybrid": "Repair hybrid"})
     output.mkdir(parents=True)
     config = {
         "designs": hashes,
@@ -244,6 +257,19 @@ def benchmark(
             json.dumps({n: v.tolist() for n, v in model.state_dict().items()})
         )
         config["model_hashes"][k] = digest(output / (k + ".json"))
+    if repair_mode:
+        config.update(
+            setup_margin_ns=margin,
+            hold_guard_ns=hybrid.HOLD_MARGIN,
+            repair_seed=93,
+            training_median_ns=hybrid.training_medians(data["rows"]),
+        )
+        guide = repair_model.train(training, data["rows"], lib)
+        checkpoint = output / "repair.json"
+        checkpoint.write_text(
+            json.dumps({n: v.tolist() for n, v in guide.state_dict().items()})
+        )
+        config["model_hashes"]["repair"] = digest(checkpoint)
     tasks = []
     for name, path in files.items():
         c, meta = parse_yosys(path, platform / PLATFORM[1], name)
@@ -275,6 +301,8 @@ def benchmark(
 
         for key in models:
             predict(key, start)
+        if repair_mode:
+            repair_model.infer(guide, start, topo)
         for seed in seeds:
             start = initial(c, seed)
             order = list(methods)
@@ -286,7 +314,7 @@ def benchmark(
                     gc.collect()
                     budget = Budget(perf_counter(), seconds)
                     target = start
-                    if method == "timing-sa":
+                    if method in ("timing-sa", "repair-hybrid", "targeted-sa"):
                         target = weighted(start, sta)
                     elif method != "indexed-sa":
                         scores, _ = predict(
@@ -297,13 +325,32 @@ def benchmark(
                                 (a + b) / 2 for a, b in zip(sta, scores, strict=True)
                             ]
                         target = weighted(start, scores)
-                    placed, _ = efficient(
-                        target, seed, None, budget=budget, warm_start=True
-                    )
+                    if method in ("repair-hybrid", "targeted-sa"):
+                        learned = (
+                            repair_model.infer(guide, start, topo)[0]
+                            if method == "repair-hybrid"
+                            else None
+                        )
+                        placed, ctrl = hybrid.search(
+                            target, seed, hybrid.priorities(start, sta, learned), budget
+                        )
+                    else:
+                        placed, ctrl = efficient(
+                            target, seed, None, budget=budget, warm_start=True
+                        )
                     elapsed = perf_counter() - budget.start
                     if not budget.attempts:
                         raise ValueError("Increase placement budget")
-                    completed.append((method, placed, elapsed, budget.attempts))
+                    completed.append(
+                        (
+                            method,
+                            placed,
+                            elapsed,
+                            budget.attempts,
+                            ctrl.guided,
+                            ctrl.guided_accepted,
+                        )
+                    )
                     if elapsed > seconds * 1.02:
                         config["retry_blocks"].append([name, seed, method, elapsed])
                         break
@@ -313,7 +360,7 @@ def benchmark(
                 raise ValueError(
                     f"Timing overrun on {name} seed {seed}. Increase the search budget or reduce machine load."
                 )
-            for method, placed, elapsed, attempts in completed:
+            for method, placed, elapsed, attempts, guided, accepted in completed:
                 placed = replace(placed, nets=c.nets)
                 folder = output / f"{name}-{seed}-{method}"
                 folder.mkdir()
@@ -329,14 +376,24 @@ def benchmark(
                     "attempts": attempts,
                     "hpwl_um": Grid(placed).metrics().hpwl / 1000,
                 }
+                if repair_mode:
+                    ds, dh = repair_model.infer(guide, placed, topo)[1]
+                    row.update(
+                        guided=guided,
+                        guided_accepted=accepted,
+                        setup_delta_prediction_ns=ds,
+                        hold_delta_prediction_ns=dh,
+                    )
                 for k in models:
                     row[k + "_prediction_ns"] = predict(k, placed)[1]
                 print(folder.name, round(elapsed, 4), attempts, flush=True)
                 tasks.append(row)
     (output / "settings.json").write_text(json.dumps(config, indent=2))
     (output / "placements.json").write_text(json.dumps(tasks, indent=2))
-    runner = closure.evaluate if closure_mode else evaluate
-    runner(output, tasks, binary, platform, jobs)
+    if closure_mode:
+        closure.evaluate(output, tasks, binary, platform, jobs, margin=margin)
+    else:
+        evaluate(output, tasks, binary, platform, jobs)
     finish(output, config, tasks)
 
 
@@ -347,6 +404,15 @@ def finish(output, config, rows):
     if config.get("stage") == "post_global_repair":
         before = [dict(r, setup_ns=r["before_setup_ns"]) for r in rows]
         config["analysis"]["before_pairs"] = statistics(config, before)["pairs"]
+    if "repair-hybrid" in config.get("labels", {}):
+        from .hybrid import diagnostics
+
+        config["analysis"]["repair"] = diagnostics(
+            rows,
+            config["setup_margin_ns"],
+            config["hold_guard_ns"],
+            config["training_median_ns"],
+        )
     with (output / "results.csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
         writer.writeheader()
@@ -374,7 +440,12 @@ def statistics(config, rows):
     ):
         raise ValueError("Incomplete or duplicated paired study")
     result = []
-    for reference in ("indexed-sa", "timing-sa", "symmetric"):
+    references = (
+        ("timing-sa", "symmetric", "electrical", "targeted-sa")
+        if "repair-hybrid" in methods
+        else ("indexed-sa", "timing-sa", "symmetric")
+    )
+    for reference in references:
         for name in methods:
             if reference == name:
                 continue

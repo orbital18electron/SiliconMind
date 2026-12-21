@@ -15,7 +15,7 @@ report_worst_slack -max -digits 7
 report_worst_slack -min -digits 7
 puts SM_REPAIR
 global_route -start_incremental
-repair_timing -setup -max_iterations 20 -skip_last_gasp
+repair_timing -setup -setup_margin $::env(SM_SETUP_MARGIN) -max_iterations 20 -skip_last_gasp
 repair_timing -hold -hold_margin 0.020 -allow_setup_violations -max_buffer_percent 60
 detailed_placement
 check_placement -verbose

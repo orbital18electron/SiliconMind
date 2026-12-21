@@ -15,7 +15,10 @@ CLOSE = SCRIPT.with_name("closure.tcl")
 EXTRACT = SCRIPT.with_name("extract.tcl")
 
 
-def run_phase(folder, binary, platform, detail=False):
+LEGACY_CLOSE = "40867a7bb31aadc54a10e4ed581b56bdbf4e53db7d466e7ba6e51ec4e757d520"
+
+
+def run_phase(folder, binary, platform, detail=False, *, margin=0.0):
     home = folder / ("detail" if detail else "closed")
     home.mkdir()
     script = EXTRACT if detail else CLOSE
@@ -30,7 +33,11 @@ def run_phase(folder, binary, platform, detail=False):
                 str(script.resolve()),
             ],
             cwd=home,
-            env={**os.environ, "SM_PLATFORM": str(platform.resolve())},
+            env={
+                **os.environ,
+                "SM_PLATFORM": str(platform.resolve()),
+                "SM_SETUP_MARGIN": str(margin),
+            },
             stdout=log,
             stderr=subprocess.STDOUT,
             timeout=1200,
@@ -67,7 +74,7 @@ def process(output, rows, worker, jobs):
         raise ValueError("Failed runs recorded in metrics.json")
 
 
-def prepare(output, source, binary, platform, jobs):
+def prepare(output, source, binary, platform, jobs, *, expand=None, margin=0.0):
     data = json.loads((source / "summary.json").read_text())
     cfg = data["settings"]
     if not data["rows"] or jobs < 1:
@@ -94,8 +101,14 @@ def prepare(output, source, binary, platform, jobs):
             shutil.copyfile(source / folder.name / f, folder / f)
         rows.append({"folder": folder.name, "design": r["design"]})
 
+    if expand:
+        from .hybrid import augment
+
+        augment(output, rows, cfg, expand, binary, platform, jobs)
+    cfg["setup_margin_ns"] = margin
+
     def close(folder):
-        metrics = run_phase(folder, binary, platform)
+        metrics = run_phase(folder, binary, platform, margin=margin)
         for f in ("setup.rpt", "hold.rpt"):
             shutil.copyfile(folder / "closed" / f, folder / f)
         return metrics
@@ -108,10 +121,10 @@ def prepare(output, source, binary, platform, jobs):
     )
 
 
-def evaluate(output, rows, binary, platform, jobs):
+def evaluate(output, rows, binary, platform, jobs, *, margin=0.0):
     def repair(folder):
         first = route(str(Path(binary).absolute()), platform, folder, "global_repair")
-        final = run_phase(folder, binary, platform)
+        final = run_phase(folder, binary, platform, margin=margin)
         final["original_setup_ns"] = first["setup_ns"]
         final["original_hold_ns"] = first["hold_ns"]
         final["original_overflow"] = first["overflow"]
@@ -126,9 +139,9 @@ def detail(output, design, binary, platform, jobs):
 
     data = json.loads((output / "summary.json").read_text())
     config = data["settings"]
-    if config.get("closure") != digest(CLOSE) or config["platform"] != {
-        n: digest(platform / n) for n in PLATFORM
-    }:
+    if config.get("closure") not in (digest(CLOSE), LEGACY_CLOSE) or config[
+        "platform"
+    ] != {n: digest(platform / n) for n in PLATFORM}:
         raise ValueError("Mismatched closure flow or platform")
     if not design or jobs < 1:
         raise ValueError("Expected detailed cases and positive job count")
