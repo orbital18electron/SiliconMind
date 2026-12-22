@@ -157,6 +157,7 @@ def benchmark(
     repair_mode=False,
     moves=None,
     residual_mode=False,
+    trajectories=None,
 ):
     import gc
     import math
@@ -203,6 +204,10 @@ def benchmark(
         f: digest(platform / f) for f in PLATFORM
     }:
         raise ValueError("Regenerate training with matching flow and platform")
+    if trajectories is not None:
+        from . import confidence
+
+        residual_mode = True
     if residual_mode:
         from . import residual
 
@@ -237,6 +242,8 @@ def benchmark(
         methods["rank-sage"] = "MoveRank SAGE"
         if residual_mode:
             methods["residual-sage"] = "Residual SAGE"
+        if trajectories is not None:
+            methods["live-sage"] = "Live SAGE"
     output.mkdir(parents=True)
     config = {
         "designs": hashes,
@@ -310,6 +317,13 @@ def benchmark(
             json.dumps({n: v.tolist() for n, v in rank_model.state_dict().items()})
         )
         config["model_hashes"]["rank"] = digest(checkpoint)
+    if trajectories is not None:
+        live_model, config["live"] = confidence.train(trajectories, lib, config)
+        checkpoint = output / "live.json"
+        checkpoint.write_text(
+            json.dumps({n: v.tolist() for n, v in live_model.state_dict().items()})
+        )
+        config["model_hashes"]["live"] = digest(checkpoint)
     tasks = []
     for name, path in files.items():
         c, meta = parse_yosys(path, platform / PLATFORM[1], name)
@@ -346,6 +360,8 @@ def benchmark(
             move_rank.predictor(rank_model, start, topo)
         if residual_mode:
             residual.Predictor(correction, start, topo)
+        if trajectories is not None:
+            confidence.LivePredictor(live_model, start, topo)
         for seed in seeds:
             start = initial(c, seed)
             order = list(methods)
@@ -363,6 +379,7 @@ def benchmark(
                         "targeted-sa",
                         "rank-sage",
                         "residual-sage",
+                        "live-sage",
                     ):
                         target = weighted(start, sta)
                     elif method != "indexed-sa":
@@ -379,10 +396,17 @@ def benchmark(
                         "targeted-sa",
                         "rank-sage",
                         "residual-sage",
+                        "live-sage",
                     ):
                         learned = (
                             repair_model.infer(guide, start, topo)[0]
-                            if method in ("repair-hybrid", "rank-sage", "residual-sage")
+                            if method
+                            in (
+                                "repair-hybrid",
+                                "rank-sage",
+                                "residual-sage",
+                                "live-sage",
+                            )
                             else None
                         )
                         ranker = None
@@ -390,6 +414,8 @@ def benchmark(
                             ranker = move_rank.predictor(rank_model, start, topo)
                         elif method == "residual-sage":
                             ranker = residual.Predictor(correction, start, topo)
+                        elif method == "live-sage":
+                            ranker = confidence.LivePredictor(live_model, start, topo)
                         placed, ctrl = hybrid.search(
                             target,
                             seed,
@@ -415,6 +441,7 @@ def benchmark(
                             getattr(ctrl, "ranked", 0),
                             getattr(getattr(ctrl, "ranker", None), "overrides", 0),
                             ctrl.refreshes,
+                            getattr(getattr(ctrl, "ranker", None), "suggested", 0),
                         )
                     )
                     if elapsed > seconds * 1.02:
@@ -436,6 +463,7 @@ def benchmark(
                 ranked,
                 overrides,
                 refreshes,
+                suggested,
             ) in completed:
                 placed = replace(placed, nets=c.nets)
                 folder = output / f"{name}-{seed}-{method}"
@@ -464,6 +492,8 @@ def benchmark(
                     row["ranked"] = ranked
                 if residual_mode:
                     row.update(overrides=overrides, refreshes=refreshes)
+                if trajectories is not None:
+                    row["suggested"] = suggested
                 for k in models:
                     row[k + "_prediction_ns"] = predict(k, placed)[1]
                 print(folder.name, round(elapsed, 4), attempts, flush=True)
@@ -529,6 +559,8 @@ def statistics(config, rows):
         references = ("timing-sa", "repair-hybrid")
     if "residual-sage" in methods:
         references = ("timing-sa", "repair-hybrid", "rank-sage")
+    if "live-sage" in methods:
+        references = ("timing-sa", "repair-hybrid", "rank-sage", "residual-sage")
     for reference in references:
         for name in methods:
             if reference == name:

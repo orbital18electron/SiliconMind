@@ -166,7 +166,7 @@ def experiment(root, setup, c, name, send):
         "fingerprints": fingerprints,
         "hardware": platform.machine(),
         "python": platform.python_version(),
-        "version": "0.9.5",
+        "version": "0.9.6",
         "results": [],
     }
     base = metrics(initial, reference)
@@ -266,10 +266,10 @@ def create_app(root: Path, static: Path | None = None):
     def studies():
         keys = [
             s
-            for s in ("v095", "v094", "v093", "v092", "v091", "v09", "v08")
+            for s in ("v096", "v095", "v094", "v093", "v092", "v091", "v09", "v08")
             if (root / s / "summary.json").is_file()
         ]
-        for name in ("v092", "v093", "v094", "v095"):
+        for name in ("v092", "v093", "v094", "v095", "v096"):
             if name in keys and (root / name / "detail.json").is_file():
                 keys.insert(keys.index(name) + 1, name + "-detail")
         return keys
@@ -287,6 +287,8 @@ def create_app(root: Path, static: Path | None = None):
             "v094-detail",
             "v095",
             "v095-detail",
+            "v096",
+            "v096-detail",
         ] = "v08",
     ):
         if study.endswith("-detail"):
@@ -309,7 +311,16 @@ def create_app(root: Path, static: Path | None = None):
         path = root / study / "summary.json"
         if not path.is_file():
             raise HTTPException(404, f"No completed study in runs/{study}.")
-        return json.loads(path.read_text())
+        data = json.loads(path.read_text())
+        audit = root / "v096-override" / "summary.json"
+        settings = path.with_name("settings.json")
+        if study == "v096" and audit.is_file() and settings.is_file():
+            from .netlist import digest
+
+            extra = json.loads(audit.read_text())
+            if extra["study"] == digest(settings):
+                data["override_audit"] = extra
+        return data
 
     app.get("/api/physical")(physical)
 
@@ -331,11 +342,20 @@ def create_app(root: Path, static: Path | None = None):
             "v094-detail",
             "v095",
             "v095-detail",
+            "v096",
+            "v096-detail",
         ] = "v08",
     ):
         from .openroad import routing_view
 
-        if study in ("v091", "v092", "v093", "v094", "v095") and artifact not in {
+        if study in (
+            "v091",
+            "v092",
+            "v093",
+            "v094",
+            "v095",
+            "v096",
+        ) and artifact not in {
             "setup.rpt",
             "hold.rpt",
         }:
@@ -347,8 +367,12 @@ def create_app(root: Path, static: Path | None = None):
         folder = (home / rows[index]["folder"]).resolve()
         base = (
             folder
-            / ("closed" if study in ("v092", "v093", "v094", "v095") else "detail")
-            if study.startswith(("v092", "v093", "v094", "v095"))
+            / (
+                "closed"
+                if study in ("v092", "v093", "v094", "v095", "v096")
+                else "detail"
+            )
+            if study.startswith(("v092", "v093", "v094", "v095", "v096"))
             else folder
         )
         if base.is_symlink():

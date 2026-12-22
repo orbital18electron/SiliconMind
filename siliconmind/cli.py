@@ -29,6 +29,11 @@ def main(argv: list[str] | None = None) -> None:
     from .openroad import METHODS
 
     for cmd, desc in [
+        ("audit-096", "Measure the first approved override on fresh held-out seeds"),
+        ("prepare-096", "Measure decisions during repair-hybrid search"),
+        ("benchmark-096", "Compare confidence-gated live GraphSAGE with four solvers"),
+        ("report-096", "Rebuild paired live trajectory comparisons"),
+        ("detail-096", "Extract live study placements"),
         (
             "benchmark-095",
             "Compare bounded residual ranking against Timing SA and both hybrids",
@@ -59,6 +64,7 @@ def main(argv: list[str] | None = None) -> None:
             "report-093",
             "report-094",
             "report-095",
+            "report-096",
         ):
             continue
         advanced.add_argument(
@@ -66,7 +72,23 @@ def main(argv: list[str] | None = None) -> None:
         )
         advanced.add_argument("--platform", type=Path, default=Path("runs/orfs"))
         advanced.add_argument("--jobs", type=int, default=3)
-        if cmd == "prepare-094":
+        if cmd == "audit-096":
+            advanced.add_argument("--study", type=Path, default=Path("runs/v096"))
+            advanced.add_argument(
+                "--trajectories", type=Path, default=Path("runs/v096-training")
+            )
+        elif cmd == "prepare-096":
+            advanced.add_argument(
+                "--source", type=Path, default=Path("runs/v093-training")
+            )
+            advanced.add_argument(
+                "--design",
+                action="append",
+                nargs=2,
+                required=True,
+                metavar=("TOP", "YOSYS_JSON"),
+            )
+        elif cmd == "prepare-094":
             advanced.add_argument(
                 "--source", type=Path, default=Path("runs/v093-training")
             )
@@ -83,7 +105,13 @@ def main(argv: list[str] | None = None) -> None:
             advanced.add_argument(
                 "--source", type=Path, default=Path("runs/v091-training")
             )
-        elif cmd in ("detail-092", "detail-093", "detail-094", "detail-095"):
+        elif cmd in (
+            "detail-092",
+            "detail-093",
+            "detail-094",
+            "detail-095",
+            "detail-096",
+        ):
             advanced.add_argument(
                 "--design",
                 action="append",
@@ -106,7 +134,11 @@ def main(argv: list[str] | None = None) -> None:
                 required=True,
                 metavar=("TOP", "YOSYS_JSON"),
             )
-            if cmd in ("benchmark-094", "benchmark-095"):
+            if cmd == "benchmark-096":
+                advanced.add_argument(
+                    "--trajectories", type=Path, default=Path("runs/v096-training")
+                )
+            if cmd in ("benchmark-094", "benchmark-095", "benchmark-096"):
                 advanced.add_argument(
                     "--moves", type=Path, default=Path("runs/v094-training")
                 )
@@ -115,7 +147,13 @@ def main(argv: list[str] | None = None) -> None:
                 type=Path,
                 default=Path(
                     "runs/v093-training"
-                    if cmd in ("benchmark-093", "benchmark-094", "benchmark-095")
+                    if cmd
+                    in (
+                        "benchmark-093",
+                        "benchmark-094",
+                        "benchmark-095",
+                        "benchmark-096",
+                    )
                     else "runs/v092-training"
                     if cmd == "benchmark-092"
                     else "runs/v091-training"
@@ -126,7 +164,9 @@ def main(argv: list[str] | None = None) -> None:
                 "--seeds",
                 nargs="+",
                 type=int,
-                default=list(range(62, 67))
+                default=list(range(67, 72))
+                if cmd == "benchmark-096"
+                else list(range(62, 67))
                 if cmd == "benchmark-095"
                 else list(range(57, 62))
                 if cmd == "benchmark-094"
@@ -349,12 +389,22 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
-        if args.command in ("report-092", "report-093", "report-094", "report-095"):
+        if args.command in (
+            "report-092",
+            "report-093",
+            "report-094",
+            "report-095",
+            "report-096",
+        ):
             from .directed import report as closure_report
 
             closure_report(args.output)
             return
         if args.command in {
+            "audit-096",
+            "prepare-096",
+            "benchmark-096",
+            "detail-096",
             "benchmark-095",
             "detail-095",
             "prepare-094",
@@ -370,7 +420,17 @@ def main(argv: list[str] | None = None) -> None:
             from . import closure, directed
 
             kwargs = {k: v for k, v in vars(args).items() if k != "command"}
-            if args.command == "prepare-094":
+            if args.command == "audit-096":
+                from .confidence import audit
+
+                audit(**kwargs)
+            elif args.command == "prepare-096":
+                from .trajectory import prepare
+
+                prepare(**kwargs)
+            elif args.command == "benchmark-096":
+                directed.benchmark(**kwargs)
+            elif args.command == "prepare-094":
                 from .alternatives import prepare
 
                 prepare(**kwargs)

@@ -88,6 +88,7 @@ def priorities(c, sta, learned=None):
 class Guided(Efficient):
     """Spend a fraction of relocation slots on competitive legal proposals."""
 
+    capture = None
     ranker = None
     ranked = 0
 
@@ -110,6 +111,8 @@ class Guided(Efficient):
         # Limit work on high fanout nets only during proposal ranking.
         nets = [c.nets[i] for i in incident[src.name] if len(c.nets[i].pins) <= 64]
 
+        if self.capture is not None and len(moves) == 3:
+            self.capture(fraction, src, moves, layout)
         if self.ranker is not None and len(moves) > 1:
             self.ranked += 1
             self.guided += 1

@@ -174,7 +174,27 @@ export default function Physical({ methods }) {
     />
   );
 }
+const studyNames = {
+  v08: "Steps",
+  v09: "Timed",
+  v091: "Directed",
+  v092: "Closure",
+  v093: "Hybrid",
+  v094: "Move ranking",
+  v095: "Residual",
+  v096: "Live learning",
+};
+function studyTitle(id) {
+  const [key, detail] = id.split("-");
+  return (
+    "v" +
+    key.slice(1).split("").join(".") +
+    " · " +
+    (detail ? "Extracted" : studyNames[key])
+  );
+}
 function Study({ methods, study, studies, change }) {
+  const isGlobal = study in studyNames && !["v08", "v09"].includes(study);
   const [means, showMeans] = useState(false);
   const [data, load] = useState(null),
     [error, fail] = useState(""),
@@ -190,7 +210,7 @@ function Study({ methods, study, studies, change }) {
         return r.json();
       })
       .then((d) => {
-        if (["v091", "v092", "v093", "v094", "v095"].includes(study)) {
+        if (isGlobal) {
           load(d);
           return;
         }
@@ -200,19 +220,16 @@ function Study({ methods, study, studies, change }) {
           d.rows.find((r) => r.design === Object.keys(designs)[0])?.seed ??
             seeds[0],
         );
-        const a = m.includes("residual-sage")
-          ? "residual-sage"
-          : m.includes("rank-sage")
-            ? "rank-sage"
-            : m.includes("repair-hybrid")
-              ? "repair-hybrid"
-              : m.includes("electrical")
-                ? "electrical"
-                : m.includes("timing-gasa")
-                  ? "timing-gasa"
-                  : m.includes("gasa-064")
-                    ? "gasa-064"
-                    : m[0];
+        const a =
+          [
+            "live-sage",
+            "residual-sage",
+            "rank-sage",
+            "repair-hybrid",
+            "electrical",
+            "timing-gasa",
+            "gasa-064",
+          ].find((k) => m.includes(k)) ?? m[0];
         const b = m.includes("timing-sa")
           ? "timing-sa"
           : a !== "indexed-sa" && m.includes("indexed-sa")
@@ -238,32 +255,12 @@ function Study({ methods, study, studies, change }) {
     >
       {studies.map((s) => (
         <option key={s} value={s}>
-          {s === "v095"
-            ? "v0.9.5 · Residual"
-            : s === "v095-detail"
-              ? "v0.9.5 · Extracted"
-              : s === "v094"
-                ? "v0.9.4 · Move ranking"
-                : s === "v094-detail"
-                  ? "v0.9.4 · Extracted"
-                  : s === "v093"
-                    ? "v0.9.3 · Hybrid"
-                    : s === "v093-detail"
-                      ? "v0.9.3 · Extracted"
-                      : s === "v092"
-                        ? "v0.9.2 · Closure"
-                        : s === "v092-detail"
-                          ? "v0.9.2 · Extracted"
-                          : s === "v091"
-                            ? "v0.9.1 · Directed"
-                            : s === "v09"
-                              ? "v0.9 · Timed"
-                              : "v0.8 · Steps"}
+          {studyTitle(s)}
         </option>
       ))}
     </Select>
   );
-  if (["v091", "v092", "v093", "v094", "v095"].includes(study))
+  if (isGlobal)
     return <Directed key={study} picker={picker} data={data} study={study} />;
   methods = settings.labels || methods;
   const availableSeeds = (key) =>

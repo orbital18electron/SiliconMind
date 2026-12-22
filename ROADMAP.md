@@ -18,4 +18,5 @@
 - **0.9.3** — Learn setup and hold changes from repair and compare hybrid optimization with matched classical search. See the [benchmark](docs/v093.md).
 - **0.9.4** — Rank legal moves from measured post-repair timing and benchmark equal-time placement. See the [results](docs/v094.md).
 - **0.9.5** — Measure when GraphSAGE should override wirelength rankings and compare four equal-time solvers. See the [study](docs/v095.md).
+- **0.9.6** — Learn from live trajectories, check confidence-based overrides and compare five solvers under equal runtime. See the [study](docs/v096.md).
 - **1.0** — Prepare a public release and preliminary research paper.

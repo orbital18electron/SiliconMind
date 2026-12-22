@@ -193,7 +193,7 @@ def test_global_study(client, tmp_path):
     assert client.get("/api/physical/0/geometry?study=v091").status_code == 404
 
 
-@pytest.mark.parametrize("study", ["v092", "v093", "v094", "v095"])
+@pytest.mark.parametrize("study", ["v092", "v093", "v094", "v095", "v096"])
 def test_repair_and_extraction_reports(client, tmp_path, study):
     root = tmp_path / study
     sample = root / "sample"
@@ -226,3 +226,20 @@ def test_repair_and_extraction_reports(client, tmp_path, study):
         client.get(f"/api/physical/0/setup.rpt?study={study}-detail").text == "detail"
     )
     assert client.get(f"/api/physical/0/geometry?study={study}").status_code == 404
+
+
+def test_only_attach_matching_live_audit(client, tmp_path):
+    from siliconmind.netlist import digest
+
+    study = tmp_path / "v096"
+    extra = tmp_path / "v096-override"
+    study.mkdir()
+    extra.mkdir()
+    settings = study / "settings.json"
+    settings.write_text("{}")
+    (study / "summary.json").write_text('{"rows":[]}')
+    payload = {"study": digest(settings), "comparison": {"overrides": 2}}
+    (extra / "summary.json").write_text(json.dumps(payload))
+    assert client.get("/api/physical?study=v096").json()["override_audit"] == payload
+    settings.write_text('{"seeds":[1]}')
+    assert "override_audit" not in client.get("/api/physical?study=v096").json()

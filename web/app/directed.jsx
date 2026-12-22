@@ -16,6 +16,8 @@ function delta(v) {
 export default function Directed({ data, picker, study }) {
   const { settings: s, rows } = data;
   const repair = s.analysis.repair;
+  const live = s.live;
+  const audit = data.override_audit?.comparison;
   const rank = s.ranking;
   const residual = rank?.residual;
   const closure = s.stage === "post_global_repair";
@@ -232,7 +234,7 @@ export default function Directed({ data, picker, study }) {
                   {rank && <td>{number(Math.round(avg("ranked")))}</td>}
                   {residual && (
                     <td>
-                      {m === "residual-sage"
+                      {m === "residual-sage" || m === "live-sage"
                         ? number(Math.round(avg("overrides")))
                         : "—"}
                     </td>
@@ -293,18 +295,87 @@ export default function Directed({ data, picker, study }) {
           Timing uses global-route RC estimates after setup and hold repair.
           Both checks must pass with zero overflow to count. Select a seed for
           path reports.{" "}
-          {residual
-            ? "Overrides count ranked sets where the correction changed the timing-weighted wirelength choice, before annealing acceptance. Guarded placements retain 70 ps setup and 5 ps hold. Choose v0.9.5 · Extracted for detailed routing."
-            : rank
-              ? "Ranked sets count guided proposals with multiple legal destinations scored by GraphSAGE. Guarded placements retain 70 ps setup and 5 ps hold. Choose v0.9.4 · Extracted for detailed routing."
-              : repair
-                ? "Guarded placements also retain 70 ps setup and 5 ps hold. Guided moves count proposed relocations. Choose v0.9.3 · Extracted for detailed routing."
-                : closure
-                  ? "Choose v0.9.2 · Extracted for the detailed validation subset."
-                  : "Switch to v0.9 for detailed-route maps."}
+          {live
+            ? "Overrides count changes to the timing-weighted wirelength choice before annealing acceptance. Guarded placements retain 70 ps setup and 5 ps hold. Choose v0.9.6 · Extracted for detailed routing."
+            : residual
+              ? "Overrides count ranked sets where the correction changed the timing-weighted wirelength choice, before annealing acceptance. Guarded placements retain 70 ps setup and 5 ps hold. Choose v0.9.5 · Extracted for detailed routing."
+              : rank
+                ? "Ranked sets count guided proposals with multiple legal destinations scored by GraphSAGE. Guarded placements retain 70 ps setup and 5 ps hold. Choose v0.9.4 · Extracted for detailed routing."
+                : repair
+                  ? "Guarded placements also retain 70 ps setup and 5 ps hold. Guided moves count proposed relocations. Choose v0.9.3 · Extracted for detailed routing."
+                  : closure
+                    ? "Choose v0.9.2 · Extracted for the detailed validation subset."
+                    : "Switch to v0.9 for detailed-route maps."}
         </p>
       </section>
-      {rank && (
+      {live && (
+        <section className="card detail">
+          <h2>Live decisions · held-out designs</h2>
+          <p>
+            GraphSAGE trained on {live.groups.fit} decisions. We set the cutoff
+            using {live.groups.calibration} decisions from{" "}
+            {live.calibration.join(" and ")}. These {live.groups.test} test
+            choices come from {live.test.join(" and ")}. Each compares three
+            destinations after OpenROAD repair.
+          </p>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Selection rule</th>
+                  <th>Overrides</th>
+                  <th>Improved</th>
+                  <th>Worsened</th>
+                  <th>Best of three</th>
+                  <th>Mean gap to best</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ["hpwl", "Timing-weighted HPWL"],
+                  ["ungated", "Model above 50%"],
+                  [
+                    "gated",
+                    "Live SAGE above " +
+                      (100 * live.threshold).toFixed(1) +
+                      "%",
+                  ],
+                ].map(([key, title]) => (
+                  <tr key={key}>
+                    <td>{title}</td>
+                    <td>{live[key].overrides}</td>
+                    <td>{live[key].improved}</td>
+                    <td>{live[key].worsened}</td>
+                    <td>
+                      {live[key].top} / {live.groups.test}
+                    </td>
+                    <td>{live[key].setup_gap_ps.toFixed(2)} ps</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            The cutoff uses model scores. It does not guarantee a win rate.
+            Smaller setup gaps are better. Tied outcomes count as neither
+            improved nor worsened.
+          </p>
+          {audit && (
+            <>
+              <h2>First approved override · fresh searches</h2>
+              <p>
+                We ran both destinations through repair at the first approved
+                override of each fresh search. Among {audit.overrides} paired
+                checks, {audit.improved} improved, {audit.worsened} worsened and{" "}
+                {audit.overrides - audit.improved - audit.worsened} tied. Mean
+                setup change was {delta(audit.gain_ps)} ps. Searches without
+                overrides were excluded ({data.override_audit.skipped.length}).
+              </p>
+            </>
+          )}
+        </section>
+      )}
+      {rank && !live && (
         <section className="card detail">
           <h2>Move ranking · held-out designs</h2>
           <p>

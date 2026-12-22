@@ -1,6 +1,6 @@
 # SiliconMind
 
-SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.9.5
+SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.9.6
 generates synthetic circuits, places rectangular macros on a die, checks legality
 and optimizes weighted half-perimeter wirelength (HPWL), estimated routing
 demand and local area utilization. The [OpenROAD study](docs/v08.md) compares
@@ -19,6 +19,8 @@ GraphSAGE to choose among legal destinations and compares it with Timing
 SA and the repair hybrid under equal search budgets.
 In [v0.9.5](docs/v095.md), GraphSAGE learns a bounded correction to the
 wirelength ranking and refreshes its cell embeddings halfway through search.
+The [v0.9.6 study](docs/v096.md) samples choices during annealing and tests
+whether a confidence threshold improves GraphSAGE overrides.
 
 ## Open the interactive workbench
 
