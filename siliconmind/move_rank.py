@@ -22,13 +22,18 @@ def outcome(r):
     return -r["overflow"], min(0.0, r["hold_ns"]), r["setup_ns"]
 
 
-def features(c, src, moves, nets, layout):
-    """Live geometry and mean unweighted incident span, using the original pins."""
-    rows = []
+def features(c, src, moves, nets, layout, *, weighted=False):
+    """Live geometry and mean incident span, using the original pins."""
+    norm = sum(n.weight for n in nets) if weighted else len(nets)
     try:
+        rows = []
         for m in moves:
             layout[src.name] = m
-            span = sum(_cost(n, layout) / n.weight for n in nets)
+            span = (
+                sum(_cost(n, layout) for n in nets)
+                if weighted
+                else sum(_cost(n, layout) / n.weight for n in nets)
+            )
             x = (m.x + m.width / 2) / c.width
             y = (m.y + m.height / 2) / c.height
             rows.append(
@@ -39,7 +44,7 @@ def features(c, src, moves, nets, layout):
                     abs(y - 0.5),
                     abs(m.x - src.x) / c.width,
                     abs(m.y - src.y) / c.height,
-                    span / (max(1, len(nets)) * (c.width + c.height)),
+                    span / ((norm or 1) * (c.width + c.height)),
                 )
             )
     finally:
@@ -105,7 +110,7 @@ def summarize(groups, scores):
     }
 
 
-def train(root, source, lib, config):
+def train(root, source, lib, config, *, with_residual=False):
     data = json.loads((root / "summary.json").read_text())
     cfg = data["settings"]
     if cfg["source"] != config["training"] or any(
@@ -184,4 +189,11 @@ def train(root, source, lib, config):
             "sage": summarize(test, score()[mask]),
             "hpwl": summarize(test, -inp[mask, :, -1]),
         }
+    if with_residual:
+        from . import residual
+
+        correction, stats["residual"] = residual.train(
+            x, edge, indices, inp, mask, fit, test
+        )
+        return model, stats, correction
     return model, stats

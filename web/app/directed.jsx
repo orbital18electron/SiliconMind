@@ -17,6 +17,7 @@ export default function Directed({ data, picker, study }) {
   const { settings: s, rows } = data;
   const repair = s.analysis.repair;
   const rank = s.ranking;
+  const residual = rank?.residual;
   const closure = s.stage === "post_global_repair";
   const count = (stage, kind) =>
     rows.filter((r) => r[stage + kind + "_ns"] >= 0).length;
@@ -204,6 +205,7 @@ export default function Directed({ data, picker, study }) {
                   "Setup (ps)",
                   "Hold (ps)",
                   ...(rank ? ["Ranked sets"] : []),
+                  ...(residual ? ["Overrides"] : []),
                   ...(repair ? ["Guided moves", "Guarded"] : []),
                   "Wire (µm)",
                   "Overflow",
@@ -228,6 +230,13 @@ export default function Directed({ data, picker, study }) {
                   <td>{delta(slack)}</td>
                   <td>{delta(1000 * avg("hold_ns"))}</td>
                   {rank && <td>{number(Math.round(avg("ranked")))}</td>}
+                  {residual && (
+                    <td>
+                      {m === "residual-sage"
+                        ? number(Math.round(avg("overrides")))
+                        : "—"}
+                    </td>
+                  )}
                   {repair && (
                     <>
                       <td>{number(Math.round(avg("guided")))}</td>
@@ -284,13 +293,15 @@ export default function Directed({ data, picker, study }) {
           Timing uses global-route RC estimates after setup and hold repair.
           Both checks must pass with zero overflow to count. Select a seed for
           path reports.{" "}
-          {rank
-            ? "Ranked sets count guided proposals with multiple legal destinations scored by GraphSAGE. Guarded placements retain 70 ps setup and 5 ps hold. Choose v0.9.4 · Extracted for detailed routing."
-            : repair
-              ? "Guarded placements also retain 70 ps setup and 5 ps hold. Guided moves count proposed relocations. Choose v0.9.3 · Extracted for detailed routing."
-              : closure
-                ? "Choose v0.9.2 · Extracted for the detailed validation subset."
-                : "Switch to v0.9 for detailed-route maps."}
+          {residual
+            ? "Overrides count ranked sets where the correction changed the timing-weighted wirelength choice, before annealing acceptance. Guarded placements retain 70 ps setup and 5 ps hold. Choose v0.9.5 · Extracted for detailed routing."
+            : rank
+              ? "Ranked sets count guided proposals with multiple legal destinations scored by GraphSAGE. Guarded placements retain 70 ps setup and 5 ps hold. Choose v0.9.4 · Extracted for detailed routing."
+              : repair
+                ? "Guarded placements also retain 70 ps setup and 5 ps hold. Guided moves count proposed relocations. Choose v0.9.3 · Extracted for detailed routing."
+                : closure
+                  ? "Choose v0.9.2 · Extracted for the detailed validation subset."
+                  : "Switch to v0.9 for detailed-route maps."}
         </p>
       </section>
       {rank && (
@@ -313,22 +324,36 @@ export default function Directed({ data, picker, study }) {
                 </tr>
               </thead>
               <tbody>
-                {["hpwl", "sage"].map((k) => (
+                {(residual
+                  ? ["hpwl", "sage", "residual"]
+                  : ["hpwl", "sage"]
+                ).map((k) => (
                   <tr key={k}>
                     <td>
-                      {k === "sage" ? "MoveRank SAGE" : "Shortest wirelength"}
+                      {k === "residual"
+                        ? "Residual SAGE"
+                        : k === "sage"
+                          ? "MoveRank SAGE"
+                          : "Shortest wirelength"}
                     </td>
                     <td>{(100 * rank[k].accuracy).toFixed(1)}%</td>
                     <td>
                       {rank[k].top} / {rank.validation_groups}
                     </td>
-                    <td>{rank[k].setup_gap_ps.toFixed(1)} ps</td>
+                    <td>{rank[k].setup_gap_ps.toFixed(2)} ps</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <p>
+            {residual && (
+              <>
+                Residual SAGE changed {residual.overrides} wirelength choices.
+                It improved {residual.improved} and worsened {residual.worsened}
+                .{" "}
+              </>
+            )}
             Pair accuracy counts {rank.sage.pairs} comparisons with distinct
             outcomes. Tied predictions earn half credit. A smaller setup gap is
             better.

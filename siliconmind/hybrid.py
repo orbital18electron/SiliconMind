@@ -91,6 +91,11 @@ class Guided(Efficient):
     ranker = None
     ranked = 0
 
+    def refresh(self, c, fraction):
+        self.ranker.refresh(c)
+        self.refreshes += 1
+        self.next_refresh = 1
+
     def choose(self, m, c, layout, grid, incident, index, step, fraction):
         rng = self.guidance_rng
         if rng.random() > (0.5 if step - self.last_gain >= 2 * len(layout) else 0.25):
@@ -127,6 +132,8 @@ def search(c, seed, priority, budget, ranker=None):
         Random(seed + 2), Random(seed + 3), True, {}, model=priority, next_refresh=1
     )
     ctrl.ranker = ranker
+    if hasattr(ranker, "refresh"):
+        ctrl.next_refresh = 0.5
     return refine(
         c, seed + 1, True, weights=DEFAULT, controller=ctrl, budget=budget
     ), ctrl

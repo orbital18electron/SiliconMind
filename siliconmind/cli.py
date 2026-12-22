@@ -29,6 +29,12 @@ def main(argv: list[str] | None = None) -> None:
     from .openroad import METHODS
 
     for cmd, desc in [
+        (
+            "benchmark-095",
+            "Compare bounded residual ranking against Timing SA and both hybrids",
+        ),
+        ("report-095", "Rebuild residual ranking statistics"),
+        ("detail-095", "Extract paired residual ranking cases"),
         ("prepare-094", "Measure three post-repair alternatives per training start"),
         ("benchmark-094", "Compare move ranking, repair hybrid and Timing SA"),
         ("report-094", "Rebuild matched move ranking comparisons"),
@@ -47,7 +53,13 @@ def main(argv: list[str] | None = None) -> None:
     ]:
         advanced = commands.add_parser(cmd, help=desc)
         advanced.add_argument("output", type=Path)
-        if cmd in ("report-091", "report-092", "report-093", "report-094"):
+        if cmd in (
+            "report-091",
+            "report-092",
+            "report-093",
+            "report-094",
+            "report-095",
+        ):
             continue
         advanced.add_argument(
             "--binary", type=Path, default=Path("runs/v08-tools/env/bin/openroad")
@@ -71,7 +83,7 @@ def main(argv: list[str] | None = None) -> None:
             advanced.add_argument(
                 "--source", type=Path, default=Path("runs/v091-training")
             )
-        elif cmd in ("detail-092", "detail-093", "detail-094"):
+        elif cmd in ("detail-092", "detail-093", "detail-094", "detail-095"):
             advanced.add_argument(
                 "--design",
                 action="append",
@@ -94,7 +106,7 @@ def main(argv: list[str] | None = None) -> None:
                 required=True,
                 metavar=("TOP", "YOSYS_JSON"),
             )
-            if cmd == "benchmark-094":
+            if cmd in ("benchmark-094", "benchmark-095"):
                 advanced.add_argument(
                     "--moves", type=Path, default=Path("runs/v094-training")
                 )
@@ -103,7 +115,7 @@ def main(argv: list[str] | None = None) -> None:
                 type=Path,
                 default=Path(
                     "runs/v093-training"
-                    if cmd in ("benchmark-093", "benchmark-094")
+                    if cmd in ("benchmark-093", "benchmark-094", "benchmark-095")
                     else "runs/v092-training"
                     if cmd == "benchmark-092"
                     else "runs/v091-training"
@@ -114,7 +126,9 @@ def main(argv: list[str] | None = None) -> None:
                 "--seeds",
                 nargs="+",
                 type=int,
-                default=list(range(57, 62))
+                default=list(range(62, 67))
+                if cmd == "benchmark-095"
+                else list(range(57, 62))
                 if cmd == "benchmark-094"
                 else list(range(52, 57))
                 if cmd == "benchmark-093"
@@ -335,12 +349,14 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
-        if args.command in ("report-092", "report-093", "report-094"):
+        if args.command in ("report-092", "report-093", "report-094", "report-095"):
             from .directed import report as closure_report
 
             closure_report(args.output)
             return
         if args.command in {
+            "benchmark-095",
+            "detail-095",
             "prepare-094",
             "benchmark-094",
             "detail-094",
@@ -358,6 +374,8 @@ def main(argv: list[str] | None = None) -> None:
                 from .alternatives import prepare
 
                 prepare(**kwargs)
+            elif args.command == "benchmark-095":
+                directed.benchmark(**kwargs, residual_mode=True)
             elif args.command == "benchmark-094":
                 directed.benchmark(**kwargs)
             elif args.command == "benchmark-093":

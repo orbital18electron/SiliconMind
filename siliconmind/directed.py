@@ -156,6 +156,7 @@ def benchmark(
     closure_mode=False,
     repair_mode=False,
     moves=None,
+    residual_mode=False,
 ):
     import gc
     import math
@@ -202,6 +203,11 @@ def benchmark(
         f: digest(platform / f) for f in PLATFORM
     }:
         raise ValueError("Regenerate training with matching flow and platform")
+    if residual_mode:
+        from . import residual
+
+        if moves is None:
+            raise ValueError("Residual ranking requires matched move labels")
     if moves is not None:
         from . import move_rank
 
@@ -229,6 +235,8 @@ def benchmark(
     if moves is not None:
         methods = {k: methods[k] for k in ("timing-sa", "repair-hybrid")}
         methods["rank-sage"] = "MoveRank SAGE"
+        if residual_mode:
+            methods["residual-sage"] = "Residual SAGE"
     output.mkdir(parents=True)
     config = {
         "designs": hashes,
@@ -284,7 +292,19 @@ def benchmark(
         )
         config["model_hashes"]["repair"] = digest(checkpoint)
     if moves is not None:
-        rank_model, config["ranking"] = move_rank.train(moves, training, lib, config)
+        if residual_mode:
+            rank_model, config["ranking"], correction = move_rank.train(
+                moves, training, lib, config, with_residual=True
+            )
+            checkpoint = output / "residual.json"
+            checkpoint.write_text(
+                json.dumps({n: v.tolist() for n, v in correction.state_dict().items()})
+            )
+            config["model_hashes"]["residual"] = digest(checkpoint)
+        else:
+            rank_model, config["ranking"] = move_rank.train(
+                moves, training, lib, config
+            )
         checkpoint = output / "rank.json"
         checkpoint.write_text(
             json.dumps({n: v.tolist() for n, v in rank_model.state_dict().items()})
@@ -324,6 +344,8 @@ def benchmark(
             repair_model.infer(guide, start, topo)
         if moves is not None:
             move_rank.predictor(rank_model, start, topo)
+        if residual_mode:
+            residual.Predictor(correction, start, topo)
         for seed in seeds:
             start = initial(c, seed)
             order = list(methods)
@@ -340,6 +362,7 @@ def benchmark(
                         "repair-hybrid",
                         "targeted-sa",
                         "rank-sage",
+                        "residual-sage",
                     ):
                         target = weighted(start, sta)
                     elif method != "indexed-sa":
@@ -351,20 +374,28 @@ def benchmark(
                                 (a + b) / 2 for a, b in zip(sta, scores, strict=True)
                             ]
                         target = weighted(start, scores)
-                    if method in ("repair-hybrid", "targeted-sa", "rank-sage"):
+                    if method in (
+                        "repair-hybrid",
+                        "targeted-sa",
+                        "rank-sage",
+                        "residual-sage",
+                    ):
                         learned = (
                             repair_model.infer(guide, start, topo)[0]
-                            if method in ("repair-hybrid", "rank-sage")
+                            if method in ("repair-hybrid", "rank-sage", "residual-sage")
                             else None
                         )
+                        ranker = None
+                        if method == "rank-sage":
+                            ranker = move_rank.predictor(rank_model, start, topo)
+                        elif method == "residual-sage":
+                            ranker = residual.Predictor(correction, start, topo)
                         placed, ctrl = hybrid.search(
                             target,
                             seed,
                             hybrid.priorities(start, sta, learned),
                             budget,
-                            ranker=move_rank.predictor(rank_model, start, topo)
-                            if method == "rank-sage"
-                            else None,
+                            ranker=ranker,
                         )
                     else:
                         placed, ctrl = efficient(
@@ -382,6 +413,8 @@ def benchmark(
                             ctrl.guided,
                             ctrl.guided_accepted,
                             getattr(ctrl, "ranked", 0),
+                            getattr(getattr(ctrl, "ranker", None), "overrides", 0),
+                            ctrl.refreshes,
                         )
                     )
                     if elapsed > seconds * 1.02:
@@ -401,6 +434,8 @@ def benchmark(
                 guided,
                 accepted,
                 ranked,
+                overrides,
+                refreshes,
             ) in completed:
                 placed = replace(placed, nets=c.nets)
                 folder = output / f"{name}-{seed}-{method}"
@@ -427,6 +462,8 @@ def benchmark(
                     )
                 if moves is not None:
                     row["ranked"] = ranked
+                if residual_mode:
+                    row.update(overrides=overrides, refreshes=refreshes)
                 for k in models:
                     row[k + "_prediction_ns"] = predict(k, placed)[1]
                 print(folder.name, round(elapsed, 4), attempts, flush=True)
@@ -490,6 +527,8 @@ def statistics(config, rows):
     )
     if "rank-sage" in methods:
         references = ("timing-sa", "repair-hybrid")
+    if "residual-sage" in methods:
+        references = ("timing-sa", "repair-hybrid", "rank-sage")
     for reference in references:
         for name in methods:
             if reference == name:

@@ -193,7 +193,7 @@ def test_global_study(client, tmp_path):
     assert client.get("/api/physical/0/geometry?study=v091").status_code == 404
 
 
-@pytest.mark.parametrize("study", ["v092", "v093", "v094"])
+@pytest.mark.parametrize("study", ["v092", "v093", "v094", "v095"])
 def test_repair_and_extraction_reports(client, tmp_path, study):
     root = tmp_path / study
     sample = root / "sample"
