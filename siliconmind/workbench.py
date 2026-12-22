@@ -166,7 +166,7 @@ def experiment(root, setup, c, name, send):
         "fingerprints": fingerprints,
         "hardware": platform.machine(),
         "python": platform.python_version(),
-        "version": "0.9.3",
+        "version": "0.9.4",
         "results": [],
     }
     base = metrics(initial, reference)
@@ -266,17 +266,25 @@ def create_app(root: Path, static: Path | None = None):
     def studies():
         keys = [
             s
-            for s in ("v093", "v092", "v091", "v09", "v08")
+            for s in ("v094", "v093", "v092", "v091", "v09", "v08")
             if (root / s / "summary.json").is_file()
         ]
-        for name in ("v092", "v093"):
+        for name in ("v092", "v093", "v094"):
             if name in keys and (root / name / "detail.json").is_file():
                 keys.insert(keys.index(name) + 1, name + "-detail")
         return keys
 
     def physical(
         study: Literal[
-            "v08", "v09", "v091", "v092", "v092-detail", "v093", "v093-detail"
+            "v08",
+            "v09",
+            "v091",
+            "v092",
+            "v092-detail",
+            "v093",
+            "v093-detail",
+            "v094",
+            "v094-detail",
         ] = "v08",
     ):
         if study.endswith("-detail"):
@@ -310,12 +318,20 @@ def create_app(root: Path, static: Path | None = None):
             "geometry", "setup.rpt", "hold.rpt", "routed.def", "routed.spef", "drc.rpt"
         ],
         study: Literal[
-            "v08", "v09", "v091", "v092", "v092-detail", "v093", "v093-detail"
+            "v08",
+            "v09",
+            "v091",
+            "v092",
+            "v092-detail",
+            "v093",
+            "v093-detail",
+            "v094",
+            "v094-detail",
         ] = "v08",
     ):
         from .openroad import routing_view
 
-        if study in ("v091", "v092", "v093") and artifact not in {
+        if study in ("v091", "v092", "v093", "v094") and artifact not in {
             "setup.rpt",
             "hold.rpt",
         }:
@@ -326,8 +342,8 @@ def create_app(root: Path, static: Path | None = None):
         home = (root / study.removesuffix("-detail")).resolve()
         folder = (home / rows[index]["folder"]).resolve()
         base = (
-            folder / ("closed" if study in ("v092", "v093") else "detail")
-            if study.startswith(("v092", "v093"))
+            folder / ("closed" if study in ("v092", "v093", "v094") else "detail")
+            if study.startswith(("v092", "v093", "v094"))
             else folder
         )
         if base.is_symlink():

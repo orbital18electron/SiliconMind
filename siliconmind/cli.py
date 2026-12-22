@@ -29,6 +29,10 @@ def main(argv: list[str] | None = None) -> None:
     from .openroad import METHODS
 
     for cmd, desc in [
+        ("prepare-094", "Measure three post-repair alternatives per training start"),
+        ("benchmark-094", "Compare move ranking, repair hybrid and Timing SA"),
+        ("report-094", "Rebuild matched move ranking comparisons"),
+        ("detail-094", "Extract matched move ranking placements"),
         ("prepare-093", "Expand training and measure paired timing repair changes"),
         ("benchmark-093", "Compare repair hybrid with Timing SA and GraphSAGE"),
         ("report-093", "Recompute hybrid statistics"),
@@ -43,14 +47,18 @@ def main(argv: list[str] | None = None) -> None:
     ]:
         advanced = commands.add_parser(cmd, help=desc)
         advanced.add_argument("output", type=Path)
-        if cmd in ("report-091", "report-092", "report-093"):
+        if cmd in ("report-091", "report-092", "report-093", "report-094"):
             continue
         advanced.add_argument(
             "--binary", type=Path, default=Path("runs/v08-tools/env/bin/openroad")
         )
         advanced.add_argument("--platform", type=Path, default=Path("runs/orfs"))
         advanced.add_argument("--jobs", type=int, default=3)
-        if cmd in ("prepare-092", "prepare-093"):
+        if cmd == "prepare-094":
+            advanced.add_argument(
+                "--source", type=Path, default=Path("runs/v093-training")
+            )
+        elif cmd in ("prepare-092", "prepare-093"):
             if cmd == "prepare-093":
                 advanced.add_argument(
                     "--design",
@@ -63,7 +71,7 @@ def main(argv: list[str] | None = None) -> None:
             advanced.add_argument(
                 "--source", type=Path, default=Path("runs/v091-training")
             )
-        elif cmd in ("detail-092", "detail-093"):
+        elif cmd in ("detail-092", "detail-093", "detail-094"):
             advanced.add_argument(
                 "--design",
                 action="append",
@@ -86,12 +94,16 @@ def main(argv: list[str] | None = None) -> None:
                 required=True,
                 metavar=("TOP", "YOSYS_JSON"),
             )
+            if cmd == "benchmark-094":
+                advanced.add_argument(
+                    "--moves", type=Path, default=Path("runs/v094-training")
+                )
             advanced.add_argument(
                 "--training",
                 type=Path,
                 default=Path(
                     "runs/v093-training"
-                    if cmd == "benchmark-093"
+                    if cmd in ("benchmark-093", "benchmark-094")
                     else "runs/v092-training"
                     if cmd == "benchmark-092"
                     else "runs/v091-training"
@@ -102,7 +114,9 @@ def main(argv: list[str] | None = None) -> None:
                 "--seeds",
                 nargs="+",
                 type=int,
-                default=list(range(52, 57))
+                default=list(range(57, 62))
+                if cmd == "benchmark-094"
+                else list(range(52, 57))
                 if cmd == "benchmark-093"
                 else list(range(47, 52))
                 if cmd == "benchmark-092"
@@ -321,12 +335,15 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
-        if args.command in ("report-092", "report-093"):
+        if args.command in ("report-092", "report-093", "report-094"):
             from .directed import report as closure_report
 
             closure_report(args.output)
             return
         if args.command in {
+            "prepare-094",
+            "benchmark-094",
+            "detail-094",
             "prepare-092",
             "benchmark-092",
             "detail-092",
@@ -337,7 +354,13 @@ def main(argv: list[str] | None = None) -> None:
             from . import closure, directed
 
             kwargs = {k: v for k, v in vars(args).items() if k != "command"}
-            if args.command == "benchmark-093":
+            if args.command == "prepare-094":
+                from .alternatives import prepare
+
+                prepare(**kwargs)
+            elif args.command == "benchmark-094":
+                directed.benchmark(**kwargs)
+            elif args.command == "benchmark-093":
                 directed.benchmark(**kwargs, repair_mode=True)
             elif args.command == "prepare-093":
                 from .hybrid import SETUP_MARGIN

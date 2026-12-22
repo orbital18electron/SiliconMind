@@ -117,6 +117,12 @@ set_load 5.0 [all_outputs]
                 f"place_pin -pin_name {alias} -layer metal5 -location {{{xpos:.3f} {ypos:.3f}}} -force_to_die_boundary"
             )
     (folder / "pins.tcl").write_text("\n".join(pins) + "\n")
+    write_origins(folder, c)
+
+
+def write_origins(folder, c):
+    """Export a placement using the fixed core offset and two DBU per nm."""
+    x, y = 1900, 2800
     (folder / "origins.txt").write_text(
         "".join(
             f"u{i} {2 * (x + m.origin[0])} {2 * (y + m.origin[1])}\n"

@@ -88,6 +88,9 @@ def priorities(c, sta, learned=None):
 class Guided(Efficient):
     """Spend a fraction of relocation slots on competitive legal proposals."""
 
+    ranker = None
+    ranked = 0
+
     def choose(self, m, c, layout, grid, incident, index, step, fraction):
         rng = self.guidance_rng
         if rng.random() > (0.5 if step - self.last_gain >= 2 * len(layout) else 0.25):
@@ -102,6 +105,11 @@ class Guided(Efficient):
         # Limit work on high fanout nets only during proposal ranking.
         nets = [c.nets[i] for i in incident[src.name] if len(c.nets[i].pins) <= 64]
 
+        if self.ranker is not None and len(moves) > 1:
+            self.ranked += 1
+            self.guided += 1
+            return self.ranker(src, moves, nets, layout)
+
         def cost(dest):
             layout[src.name] = dest
             return sum(_cost(n, layout) for n in nets)
@@ -114,10 +122,11 @@ class Guided(Efficient):
         return best
 
 
-def search(c, seed, priority, budget):
+def search(c, seed, priority, budget, ranker=None):
     ctrl = Guided(
         Random(seed + 2), Random(seed + 3), True, {}, model=priority, next_refresh=1
     )
+    ctrl.ranker = ranker
     return refine(
         c, seed + 1, True, weights=DEFAULT, controller=ctrl, budget=budget
     ), ctrl

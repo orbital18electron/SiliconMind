@@ -155,6 +155,7 @@ def benchmark(
     *,
     closure_mode=False,
     repair_mode=False,
+    moves=None,
 ):
     import gc
     import math
@@ -201,6 +202,10 @@ def benchmark(
         f: digest(platform / f) for f in PLATFORM
     }:
         raise ValueError("Regenerate training with matching flow and platform")
+    if moves is not None:
+        from . import move_rank
+
+        repair_mode = True
     margin = 0.0
     if repair_mode:
         from . import hybrid, repair_model
@@ -221,6 +226,9 @@ def benchmark(
     if repair_mode:
         del methods["indexed-sa"]
         methods.update({"targeted-sa": "Targeted SA", "repair-hybrid": "Repair hybrid"})
+    if moves is not None:
+        methods = {k: methods[k] for k in ("timing-sa", "repair-hybrid")}
+        methods["rank-sage"] = "MoveRank SAGE"
     output.mkdir(parents=True)
     config = {
         "designs": hashes,
@@ -245,8 +253,13 @@ def benchmark(
     models = {}
     if closure_mode:
         config.update(closure=digest(closure.CLOSE), stage="post_global_repair")
+    if closure_mode and moves is None:
         arcs = electrical.tables(platform / PLATFORM[2])
-    for k in ("symmetric", "electrical" if closure_mode else "directed"):
+    for k in (
+        ()
+        if moves is not None
+        else ("symmetric", "electrical" if closure_mode else "directed")
+    ):
         model = (
             electrical.train(training, data["rows"], lib, arcs)
             if k == "electrical"
@@ -270,6 +283,13 @@ def benchmark(
             json.dumps({n: v.tolist() for n, v in guide.state_dict().items()})
         )
         config["model_hashes"]["repair"] = digest(checkpoint)
+    if moves is not None:
+        rank_model, config["ranking"] = move_rank.train(moves, training, lib, config)
+        checkpoint = output / "rank.json"
+        checkpoint.write_text(
+            json.dumps({n: v.tolist() for n, v in rank_model.state_dict().items()})
+        )
+        config["model_hashes"]["rank"] = digest(checkpoint)
     tasks = []
     for name, path in files.items():
         c, meta = parse_yosys(path, platform / PLATFORM[1], name)
@@ -283,7 +303,8 @@ def benchmark(
         route(str(binary), platform, home, "estimate")
         sta = path_weights((home / "critical.rpt").read_text(), meta["signal_bit_ids"])
         config["estimate_seconds"][name] = perf_counter() - t
-        if closure_mode:
+        signal_graph = None
+        if closure_mode and moves is None:
             signal_graph = electrical.graph(
                 c,
                 (home / "chip.v").read_text(),
@@ -292,9 +313,7 @@ def benchmark(
                 arcs,
             )
 
-        def predict(
-            key, layout, topo=topo, signal=signal_graph if closure_mode else None
-        ):
+        def predict(key, layout, topo=topo, signal=signal_graph):
             if key == "electrical":
                 return electrical.infer(models[key], layout, signal)
             return infer(models[key], layout, topo)
@@ -303,6 +322,8 @@ def benchmark(
             predict(key, start)
         if repair_mode:
             repair_model.infer(guide, start, topo)
+        if moves is not None:
+            move_rank.predictor(rank_model, start, topo)
         for seed in seeds:
             start = initial(c, seed)
             order = list(methods)
@@ -314,7 +335,12 @@ def benchmark(
                     gc.collect()
                     budget = Budget(perf_counter(), seconds)
                     target = start
-                    if method in ("timing-sa", "repair-hybrid", "targeted-sa"):
+                    if method in (
+                        "timing-sa",
+                        "repair-hybrid",
+                        "targeted-sa",
+                        "rank-sage",
+                    ):
                         target = weighted(start, sta)
                     elif method != "indexed-sa":
                         scores, _ = predict(
@@ -325,14 +351,20 @@ def benchmark(
                                 (a + b) / 2 for a, b in zip(sta, scores, strict=True)
                             ]
                         target = weighted(start, scores)
-                    if method in ("repair-hybrid", "targeted-sa"):
+                    if method in ("repair-hybrid", "targeted-sa", "rank-sage"):
                         learned = (
                             repair_model.infer(guide, start, topo)[0]
-                            if method == "repair-hybrid"
+                            if method in ("repair-hybrid", "rank-sage")
                             else None
                         )
                         placed, ctrl = hybrid.search(
-                            target, seed, hybrid.priorities(start, sta, learned), budget
+                            target,
+                            seed,
+                            hybrid.priorities(start, sta, learned),
+                            budget,
+                            ranker=move_rank.predictor(rank_model, start, topo)
+                            if method == "rank-sage"
+                            else None,
                         )
                     else:
                         placed, ctrl = efficient(
@@ -349,6 +381,7 @@ def benchmark(
                             budget.attempts,
                             ctrl.guided,
                             ctrl.guided_accepted,
+                            getattr(ctrl, "ranked", 0),
                         )
                     )
                     if elapsed > seconds * 1.02:
@@ -360,7 +393,15 @@ def benchmark(
                 raise ValueError(
                     f"Timing overrun on {name} seed {seed}. Increase the search budget or reduce machine load."
                 )
-            for method, placed, elapsed, attempts, guided, accepted in completed:
+            for (
+                method,
+                placed,
+                elapsed,
+                attempts,
+                guided,
+                accepted,
+                ranked,
+            ) in completed:
                 placed = replace(placed, nets=c.nets)
                 folder = output / f"{name}-{seed}-{method}"
                 folder.mkdir()
@@ -384,6 +425,8 @@ def benchmark(
                         setup_delta_prediction_ns=ds,
                         hold_delta_prediction_ns=dh,
                     )
+                if moves is not None:
+                    row["ranked"] = ranked
                 for k in models:
                     row[k + "_prediction_ns"] = predict(k, placed)[1]
                 print(folder.name, round(elapsed, 4), attempts, flush=True)
@@ -445,6 +488,8 @@ def statistics(config, rows):
         if "repair-hybrid" in methods
         else ("indexed-sa", "timing-sa", "symmetric")
     )
+    if "rank-sage" in methods:
+        references = ("timing-sa", "repair-hybrid")
     for reference in references:
         for name in methods:
             if reference == name:
@@ -485,6 +530,7 @@ def statistics(config, rows):
                 "electrical" if "electrical" in methods else "directed",
                 "symmetric",
             )
+            if k in methods
         },
     }
 

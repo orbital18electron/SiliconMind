@@ -727,7 +727,7 @@ export default function Page() {
             <span className="dot" />
             {info ? "Local CPU" : "Connecting"}
           </div>
-          <div className="version">v0.9.3</div>
+          <div className="version">v0.9.4</div>
           <IconButton title="Workbench guide" onClick={() => open("help")}>
             <HelpCircle />
           </IconButton>
