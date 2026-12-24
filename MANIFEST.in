@@ -1,4 +1,4 @@
-include AGENTS.md ROADMAP.md uv.lock
+include PYPI.md README.md AGENTS.md ROADMAP.md uv.lock
 recursive-include docs *.md *.png
 recursive-include examples *.v *.sh
 recursive-include tests *.py

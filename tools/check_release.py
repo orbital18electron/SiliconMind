@@ -41,6 +41,7 @@ def check(folder):
         | set(project["license-files"])
         | {
             "README.md",
+            project["readme"],
             "pyproject.toml",
             "ROADMAP.md",
             "uv.lock",
@@ -100,6 +101,14 @@ def check(folder):
         for file in project["license-files"]:
             if archive.read(info + "licenses/" + file) != (ROOT / file).read_bytes():
                 raise ValueError(f"Incorrect wheel notice {file}")
+        if (
+            metadata["Description-Content-Type"] != "text/markdown"
+            or metadata["Summary"] != project["description"]
+        ):
+            raise ValueError("Incorrect package description metadata")
+        description = archive.read(info + "METADATA").decode().split("\n\n", 1)[1]
+        if description.strip() != (ROOT / project["readme"]).read_text().strip():
+            raise ValueError("Incorrect PyPI project description")
         entries = archive.read(info + "entry_points.txt").decode()
         for name, target in project["scripts"].items():
             if f"{name} = {target}" not in entries.splitlines():

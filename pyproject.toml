@@ -5,12 +5,28 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "siliconmind"
 version = "1.0.0"
-description = "CPU-based VLSI placement experiments, timing-aware search and OpenROAD validation"
-readme = "README.md"
+description = "Compare VLSI placement algorithms with simulated annealing, GraphSAGE and OpenROAD timing analysis"
+readme = "PYPI.md"
+keywords = ["vlsi", "eda", "chip-design", "placement", "simulated-annealing", "graphsage", "openroad"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Education",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+]
 license = "Apache-2.0"
 license-files = ["LICENSE", "THIRD_PARTY.md"]
 requires-python = ">=3.11"
 dependencies = ["matplotlib>=3.8,<4", "numpy>=1.24"]
+
+[project.urls]
+Homepage = "https://github.com/orbital18electron/SiliconMind"
+Documentation = "https://github.com/orbital18electron/SiliconMind/blob/v1.0.0/README.md"
+Issues = "https://github.com/orbital18electron/SiliconMind/issues"
+Changelog = "https://github.com/orbital18electron/SiliconMind/releases"
+"Research paper" = "https://github.com/orbital18electron/SiliconMind/releases/download/v1.0.0/SiliconMind-paper.pdf"
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "ruff>=0.11,<1", "httpx2>=2,<3"]
