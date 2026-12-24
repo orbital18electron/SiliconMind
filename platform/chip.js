@@ -94,6 +94,17 @@ for (let k = 0; k < 4; k++)
     ctx.fill();
     if (lit) glow.push(line.map((p) => point(...p)));
   }
+// Cache the board and three independent planes at device resolution.
+const planes = [];
+function capture() {
+  const surface = document.createElement("canvas");
+  surface.width = canvas.width;
+  surface.height = canvas.height;
+  surface.getContext("2d").drawImage(canvas, 0, 0);
+  planes.push(surface);
+  ctx.clearRect(0, 0, 800, 600);
+}
+capture();
 ctx.shadowColor = "#18150fa0";
 ctx.shadowBlur = 58;
 ctx.shadowOffsetY = 40;
@@ -112,6 +123,13 @@ layer(126, 4, 13, "#393a3d");
 ring(126, 17, "#6b7074");
 layer(122, 17, 3, "#d8793b");
 ring(122, 20, "#ffbc76", 2);
+// Contact grid on the copper substrate, visible in the exploded view.
+for (let i = -110; i <= 110; i += 10)
+  for (let j = -110; j <= 110; j += 10) {
+    plane(i - 3, j - 3, 6, 6, 20, "#98481e");
+    plane(i - 2, j - 2, 4, 4, 20, "#ffc181");
+  }
+capture();
 layer(118, 21, 16, "#1d2024");
 for (let i = -114; i < 115; i += 4) {
   plane(i, 116, 1, 2, 37, "#b3a289");
@@ -149,6 +167,23 @@ for (let k = 0; k < 4; k++)
     );
     path([turn(110, i, k, 37), turn(114, i, k, 37)], "#ebbd8a", 2);
   }
+for (let k = 0; k < 4; k++)
+  for (let i = -17; i <= 17; i++) {
+    const end = 32 + Math.abs(i) * 3;
+    path(
+      [
+        [93, i * 4.8],
+        [end, i * 4.8],
+        [end - 14, i * 3.4],
+        [26, i * 3.4],
+      ].map((p) => turn(...p, k, 37)),
+      i % 5 ? "#686c72" : "#ff8d45",
+      1.3,
+    );
+    const [x, y] = turn(26, i * 3.4, k);
+    plane(x - 1, y - 1, 2, 2, 37, "#ffcc83");
+  }
+capture();
 layer(100, 37, 7, "#444549");
 ring(99, 44, "#9c9a90", 1.3);
 layer(96, 44, 4, "#15181c");
@@ -255,23 +290,25 @@ for (let i = 0; i < 3; i++)
     "#fff5da",
     2.7,
   );
+capture();
 const mask = ctx.createRadialGradient(370, 300, 255, 370, 300, 382);
 mask.addColorStop(0, "#000");
 mask.addColorStop(1, "#0000");
-ctx.globalCompositeOperation = "destination-in";
-ctx.fillStyle = mask;
-ctx.fillRect(0, 0, 800, 600);
-ctx.globalCompositeOperation = "source-over";
-const still = document.createElement("canvas");
-still.width = 1600;
-still.height = 1200;
-still.getContext("2d").drawImage(canvas, 0, 0);
-let previous = 0;
-function pulse(t) {
-  if (t - previous > 60 && canvas.getBoundingClientRect().bottom > 0) {
-    previous = t;
-    ctx.clearRect(0, 0, 800, 600);
-    ctx.drawImage(still, 0, 0, 800, 600);
+const motion = matchMedia("(prefers-reduced-motion: reduce)");
+const toggle = document.querySelector(".explode");
+let spread = 0,
+  target = 0,
+  visible = true,
+  frame,
+  previous = 0;
+function render(t) {
+  ctx.clearRect(0, 0, 800, 600);
+  ctx.drawImage(planes[0], 0, 0, 800, 600);
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.fillStyle = mask;
+  ctx.fillRect(0, 0, 800, 600);
+  ctx.globalCompositeOperation = "source-over";
+  if (!motion.matches) {
     glow.forEach((l, i) => {
       const f = ((t / 2300 + i * 0.37) % 1) * 3,
         a = Math.floor(f),
@@ -289,7 +326,61 @@ function pulse(t) {
       ctx.fill();
     });
   }
-  requestAnimationFrame(pulse);
+
+  const lift = motion.matches ? 0 : 3 * Math.sin(t / 850);
+  const offsets = [
+    49 * spread,
+    -10 * spread,
+    -99 * spread + lift * (1 - spread),
+  ];
+  for (let k = 0; k < 3; k++) {
+    if (k && spread > 0.05) {
+      const r = k === 1 ? 113 : 94;
+      for (const x of [-r, r])
+        for (const y of [-r, r]) {
+          const z = k === 1 ? 21 : 37;
+          path(
+            [
+              [x, y, z - offsets[k - 1]],
+              [x, y, z - offsets[k]],
+            ],
+            "#fe692c",
+            1.35,
+          );
+        }
+    }
+    ctx.drawImage(planes[k + 1], 0, offsets[k], 800, 600);
+  }
 }
-if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-  requestAnimationFrame(pulse);
+function animate(t) {
+  if (!visible) return;
+  if (t - previous >= 32 || motion.matches) {
+    const dt = Math.min(60, t - previous);
+    previous = t;
+    spread = motion.matches
+      ? target
+      : spread + (target - spread) * (1 - Math.exp(-dt / 155));
+    if (Math.abs(target - spread) < 0.001) spread = target;
+    render(t);
+  }
+  if (!motion.matches) frame = requestAnimationFrame(animate);
+}
+function resume() {
+  cancelAnimationFrame(frame);
+  previous = performance.now() - 34;
+  animate(performance.now());
+}
+toggle.onclick = () => {
+  target = 1 - target;
+  toggle.setAttribute("aria-pressed", String(!!target));
+  toggle.querySelector("span").textContent = target
+    ? "Assemble chip"
+    : "Separate layers";
+  resume();
+};
+motion.addEventListener("change", resume);
+new IntersectionObserver(([entry]) => {
+  visible = entry.isIntersecting;
+  resume();
+}).observe(canvas);
+resume();

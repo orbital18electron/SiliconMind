@@ -1,6 +1,6 @@
 # SiliconMind
 
-**[Research platform v1.1](https://siliconmind-self.vercel.app/) · Python package v1.0.0 · Python 3.11 · [Apache License 2.0](LICENSE)**
+**[Research platform v1.1](https://siliconmind-research.vercel.app/) · Python package v1.0.0 · Python 3.11 · [Apache License 2.0](LICENSE)**
 
 **An independent research project by Vrishank Moharana**
 
@@ -14,10 +14,12 @@ measure how much of a placement advantage survives routing and timing repair.
 
 ## Explore online
 
-[Compare placements](https://siliconmind-self.vercel.app/#demo) · [Explore benchmarks](https://siliconmind-self.vercel.app/#benchmarks) · [Read the paper](https://siliconmind-self.vercel.app/#paper)
+[Compare placements](https://siliconmind-research.vercel.app/#demo) · [Explore benchmarks](https://siliconmind-research.vercel.app/#benchmarks) · [Read the paper](https://siliconmind-research.vercel.app/#paper)
 
-The [public platform](docs/v11.md) lets you inspect 15 saved layouts across
-three circuits, trace individual cells and compare congestion and density.
+Visit the [official SiliconMind website](https://siliconmind-research.vercel.app/) to
+separate the chip layers, inspect 15 saved layouts across three circuits and
+compare congestion and density in 3D. Select a column to see the measured
+values for that region in both layouts. See the [platform guide](docs/v11.md).
 Switch between 1.5 s and 4.5 s search budgets to see how the timing results
 change. Use the local workbench for new runs and your own inputs.
 

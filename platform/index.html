@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="canonical" href="https://siliconmind-research.vercel.app/" />
     <title>SiliconMind — VLSI Placement Research</title>
     <meta
       name="description"
@@ -89,6 +90,9 @@
               height="1200"
               aria-label="Illustration of an integrated circuit with orange logic blocks and copper traces"
             ></canvas>
+            <button class="explode" aria-controls="chip" aria-pressed="false">
+              <img src="icon.svg" alt="" /><span>Separate layers</span>
+            </button>
           </div>
         </div>
       </section>
@@ -114,8 +118,9 @@
           >
         </div>
         <p>
-          Compare saved solver outputs from the same starting layout. Select a
-          cell to trace its connections in both views.
+          Compare saved solver outputs from the same starting layout. Try a 3D
+          heatmap under Congestion or Density, or select a cell to trace its
+          connections in both views.
         </p>
         <div class="controls">
           <div class="tabs" id="layers">
@@ -123,7 +128,8 @@
             ><button value="demand">Congestion</button
             ><button value="fill">Density</button>
           </div>
-          <button id="reset">Reset view ↺</button>
+          <button id="depth" hidden aria-pressed="false">3D view</button
+          ><button id="reset">Reset view ↺</button>
         </div>
         <div class="duo" id="panels"></div>
         <div id="inspection" aria-live="polite"></div>

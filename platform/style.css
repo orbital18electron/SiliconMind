@@ -610,3 +610,117 @@ footer {
     scroll-behavior: auto;
   }
 }
+.explode,
+#depth {
+  font: 500 13px var(--mono);
+  background: #fff;
+  border: 1px solid #c9cac4;
+  border-radius: 8px;
+  padding: 11px 14px;
+}
+.explode {
+  position: absolute;
+  bottom: 7%;
+  left: 46%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 4px 16px #2624200d;
+  white-space: nowrap;
+}
+.explode img {
+  width: 16px;
+}
+.explode:hover,
+#depth:hover {
+  border-color: #fa5621;
+}
+#depth {
+  margin-left: auto;
+}
+#depth[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.column {
+  cursor: pointer;
+  outline: none;
+}
+.column:hover path,
+.column:focus-visible path,
+.column[aria-pressed="true"] path {
+  stroke: #fff;
+  stroke-width: 0.9;
+}
+@media (max-width: 800px) {
+  .explode {
+    bottom: 6%;
+    font-size: 11px;
+    padding: 8px 10px;
+  }
+  .art {
+    margin-bottom: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rise {
+    from {
+      transform: scaleY(0.03);
+      opacity: 0.45;
+    }
+    to {
+      transform: scaleY(1);
+      opacity: 1;
+    }
+  }
+  .rise {
+    animation: rise 0.48s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  @keyframes sweep {
+    from {
+      transform: translateY(-50%) scaleX(0);
+    }
+  }
+  .range {
+    animation: sweep 0.55s ease-out;
+  }
+  @keyframes bloom {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.1);
+    }
+  }
+  .dot {
+    animation: bloom 0.35s 0.16s backwards;
+  }
+  @keyframes arrival {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  .copy > * {
+    animation: arrival 0.55s ease-out backwards;
+  }
+  .copy h1 {
+    animation-delay: 0.07s;
+  }
+  .copy p {
+    animation-delay: 0.14s;
+  }
+  .copy .buttons {
+    animation-delay: 0.21s;
+  }
+  .install {
+    animation-delay: 0.28s;
+  }
+  .btn,
+  .explode {
+    transition:
+      box-shadow 0.2s,
+      transform 0.2s,
+      border-color 0.2s;
+  }
+}

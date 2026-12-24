@@ -22,7 +22,54 @@ function tabs(id, action) {
       }),
   );
 }
+let depth = false,
+  bin = null;
+// Painter's order follows diagonals from the rear corner to the viewer.
+function terrain(values, max) {
+  const order = values
+    .map((_, i) => i)
+    .sort(
+      (a, b) => (a % 6) - Math.floor(a / 6) - ((b % 6) - Math.floor(b / 6)),
+    );
+  return order
+    .map((i) => {
+      const x = i % 6,
+        y = 5 - Math.floor(i / 6),
+        ratio = values[i] / max,
+        h = ratio * 53 + 1;
+      const label =
+        "Bin " + (x + 1) + ", " + (6 - y) + " · " + values[i].toFixed(3);
+      return `<g class="column" data-bin="${i}" tabindex="0" role="button" aria-label="${label}" aria-pressed="${i === bin}" transform="translate(${100 + 15 * (x - y)} ${74 + 8 * (x + y)})">
+ <title>${label}</title><g class="rise" style="animation-delay:${25 * (x + y)}ms">
+ <path d="M-14 0L0 7.5v-${h}L-14 -${h}Z" fill="hsl(18 80% ${12 + ratio * 34}%)"/>
+ <path d="M14 0L0 7.5v-${h}L14 -${h}Z" fill="hsl(17 76% ${9 + ratio * 23}%)"/>
+ <path d="M-14 -${h}l14 -7.5 14 7.5 -14 7.5Z" fill="hsl(20 98% ${19 + ratio * 52}%)" stroke="#ffffff66" stroke-width=".4"/></g></g>`;
+    })
+    .join("");
+}
+function inspectBin(i) {
+  bin = i;
+  const c = data[$("#circuit").value];
+  all(".column").forEach((g) =>
+    g.setAttribute("aria-pressed", String(+g.dataset.bin === i)),
+  );
+  const scores = all(".panel select").map((s) =>
+    c.results[s.value][layer][i].toFixed(3),
+  );
+  $("#inspection").textContent =
+    "Bin (" +
+    ((i % 6) + 1) +
+    ", " +
+    (Math.floor(i / 6) + 1) +
+    ") · " +
+    scores.join(" vs ");
+}
 function show() {
+  const raised = depth && layer !== "nets";
+  $("#depth").hidden = layer === "nets";
+  $("#depth").setAttribute("aria-pressed", String(raised));
+  $("#depth").textContent = raised ? "2D view" : "3D view";
+
   const c = data[$("#circuit").value],
     W = c.width,
     H = c.height;
@@ -124,10 +171,15 @@ function show() {
         y +
         ")</title></rect>";
     });
-    panel.querySelector("svg").innerHTML = shapes;
+    panel.querySelector("svg").innerHTML = raised
+      ? terrain(layer === "fill" ? fill : demand, max)
+      : shapes;
     panel
       .querySelector("svg")
-      .setAttribute("viewBox", [-4, -4, W + 8, H + 8].join(" "));
+      .setAttribute(
+        "viewBox",
+        raised ? "0 0 200 200" : [-4, -4, W + 8, H + 8].join(" "),
+      );
     panel.querySelector(".metrics").innerHTML = [
       "HPWL",
       "Hotspot",
@@ -169,6 +221,14 @@ function show() {
         " on a shared scale from 0 to " +
         max.toFixed(3) +
         ".";
+  if (raised) {
+    $("#legend").textContent +=
+      " Height uses the same scale. Bin indices start at the lower left of the 2D layout.";
+    if (bin === null)
+      $("#inspection").textContent =
+        "Select a column to compare its value across layouts.";
+    else inspectBin(bin);
+  }
 }
 async function init() {
   data = await fetch("examples.json").then((r) => r.json());
@@ -204,7 +264,13 @@ async function init() {
     layer = v;
     show();
   });
+  $("#depth").onclick = () => {
+    depth = !depth;
+    show();
+  };
   $("#reset").onclick = () => {
+    depth = false;
+    bin = null;
     pick = null;
     $("#circuit").selectedIndex = 0;
     all(".panel select").forEach(
@@ -213,6 +279,11 @@ async function init() {
     $("#layers button").click();
   };
   function choose(e) {
+    const g = e.target.closest(".column");
+    if (g) {
+      inspectBin(+g.dataset.bin);
+      return;
+    }
     if (!e.target.classList.contains("cell")) return;
     const svg = e.target.closest("svg"),
       i = Number(e.target.dataset.i);
@@ -222,7 +293,7 @@ async function init() {
   }
   $("#panels").onclick = choose;
   $("#panels").onkeydown = (e) => {
-    if (["Enter", " "].includes(e.key) && e.target.classList.contains("cell")) {
+    if (["Enter", " "].includes(e.key) && e.target.matches(".cell,.column")) {
       e.preventDefault();
       choose(e);
     }
