@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SiliconMind — VLSI Placement Research</title>
+    <meta
+      name="description"
+      content="Compare classical and GraphSAGE-guided chip placement, explore routed timing benchmarks and read Vrishank Moharana’s SiliconMind research paper."
+    />
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="chip.js" defer></script>
+    <script type="module" src="app.js" defer></script>
+  </head>
+  <body id="overview">
+    <header>
+      <div class="wrap bar">
+        <a href="#overview" class="brand"
+          ><img src="icon.svg" alt="" />SiliconMind</a
+        >
+        <nav>
+          <a href="#overview" class="active">Overview</a><a href="#demo">Demo</a
+          ><a href="#benchmarks">Benchmarks</a><a href="#paper">Paper</a
+          ><a href="#docs">Docs</a>
+        </nav>
+        <a
+          class="github"
+          href="https://github.com/orbital18electron/SiliconMind"
+          ><svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M12 1a11 11 0 0 0-3.48 21.44c.55.1.75-.24.75-.53v-2.1c-3.06.67-3.7-1.3-3.7-1.3-.5-1.28-1.22-1.62-1.22-1.62-1-.69.08-.67.08-.67 1.1.08 1.68 1.14 1.68 1.14.98 1.68 2.57 1.2 3.2.92.1-.71.38-1.2.7-1.47-2.44-.28-5.01-1.22-5.01-5.44 0-1.2.43-2.19 1.13-2.96-.11-.28-.49-1.4.11-2.92 0 0 .92-.3 3.03 1.13a10.6 10.6 0 0 1 5.52 0c2.1-1.43 3.02-1.13 3.02-1.13.6 1.52.23 2.64.12 2.92.7.77 1.13 1.76 1.13 2.96 0 4.23-2.58 5.16-5.03 5.43.4.34.75 1.02.75 2.06v3.06c0 .29.2.64.76.53A11 11 0 0 0 12 1Z"
+            /></svg
+          >GitHub <span>↗</span></a
+        >
+      </div>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="wrap intro">
+          <div class="copy">
+            <div class="kicker">Open-source research <b>v1.1</b></div>
+            <h1>SiliconMind<span>.</span></h1>
+            <p>
+              Explore how classical algorithms and graph neural networks place
+              cells on a chip. Compare layouts, wirelength and timing under
+              equal search budgets.
+            </p>
+            <div class="buttons">
+              <a class="btn hot" href="#demo"
+                ><svg viewBox="0 0 20 20">
+                  <path d="M5 3 17 10 5 17Z" fill="currentColor" /></svg
+                >Launch demo</a
+              ><a class="btn" href="#paper"
+                ><svg
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                >
+                  <path d="M4 2h8l4 4v12H4zM11 2v5h5M7 10h6m-6 4h5" /></svg
+                >Read paper</a
+              >
+            </div>
+            <div class="install">
+              <code><span>$</span> pip install siliconmind</code
+              ><button
+                aria-label="Copy installation command"
+                title="Copy installation command"
+                id="copy"
+              >
+                <svg
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                >
+                  <rect x="7" y="7" width="10" height="10" rx="1.5" />
+                  <path d="M4 13H3V3h10v1" />
+                </svg></button
+              ><small aria-live="polite" id="copied"></small>
+            </div>
+          </div>
+          <div class="art">
+            <canvas
+              id="chip"
+              width="1600"
+              height="1200"
+              aria-label="Illustration of an integrated circuit with orange logic blocks and copper traces"
+            ></canvas>
+          </div>
+        </div>
+      </section>
+      <div class="band">
+        <div class="wrap stats">
+          <div><strong>250</strong>Placement runs</div>
+          <div><strong>7</strong>ISCAS’89 circuits</div>
+          <div><strong>5</strong>Timing algorithms</div>
+          <div><strong>16</strong>Detailed routes</div>
+        </div>
+      </div>
+      <section id="demo" class="wrap section">
+        <div class="kicker">01 / Interactive demo</div>
+        <div class="heading">
+          <h2>Placement explorer</h2>
+          <label
+            >Circuit
+            <select id="circuit">
+              <option value="hierarchical">Hierarchical · 24 cells</option>
+              <option value="clustered">Clustered · 48 cells</option>
+              <option value="random">Random · 64 cells</option>
+            </select></label
+          >
+        </div>
+        <p>
+          Compare saved solver outputs from the same starting layout. Select a
+          cell to trace its connections in both views.
+        </p>
+        <div class="controls">
+          <div class="tabs" id="layers">
+            <button aria-pressed="true" value="nets">Wiring</button
+            ><button value="demand">Congestion</button
+            ><button value="fill">Density</button>
+          </div>
+          <button id="reset">Reset view ↺</button>
+        </div>
+        <div class="duo" id="panels"></div>
+        <div id="inspection" aria-live="polite"></div>
+        <p class="note" id="legend"></p>
+        <details>
+          <summary>How to read the layouts</summary>
+          <p>
+            Each rectangle is a movable cell. Lines connect pins to a common
+            center for each multi-pin net. HPWL sums the horizontal and vertical
+            spans of the nets in die units. Hotspot demand averages the four
+            busiest bins. Density RMS measures variation in occupied area. Lower
+            values are preferable for all three measures. These estimates do not
+            measure routed slack.
+          </p>
+          <p>
+            Generation seed 7 · placement seed 42 · 60 proposals per cell for
+            search methods. GASA uses the v0.6.4 policy and trained v0.6.3
+            checkpoint. These examples compare fixed work, while the timing
+            study below fixes search time.
+          </p>
+          <a href="examples.json" download>Download example data ↓</a>
+        </details>
+      </section>
+      <section id="benchmarks">
+        <div class="wrap section">
+          <div class="kicker">02 / Benchmarks</div>
+          <h2>Does learned guidance help?</h2>
+          <p>
+            Mean change in worst setup slack after global routing and repair,
+            relative to Timing SA. Positive values favor the hybrid. Lines show
+            95% bootstrap intervals.
+          </p>
+          <div class="controls">
+            <label
+              >Study
+              <select id="study">
+                <option value="0">Exploration · 3 circuits</option>
+                <option value="1">Validation · 4 circuits</option>
+              </select></label
+            >
+            <div class="tabs" id="budget">
+              <button value="0">1.5 s</button
+              ><button value="1" aria-pressed="true">4.5 s</button>
+            </div>
+          </div>
+          <div class="chart">
+            <div class="mono">Setup gain (ps)</div>
+            <div id="plot" aria-live="polite"></div>
+            <p id="finding"></p>
+          </div>
+          <p class="note" id="protocol"></p>
+          <details>
+            <summary>Method and limitations</summary>
+            <p>
+              Single-threaded Apple M1 searches include net weighting, inference
+              and refresh. Training, shared static timing analysis and
+              downstream OpenROAD jobs are separate. All designs use Nangate45
+              typical, 22% utilization and a 1 ns clock. We resampled matched
+              starts within each circuit 10,000 times. The intervals describe
+              these circuits only.
+            </p>
+            <p>
+              Sixteen detailed routes re-evaluated validation seed 75 at 4.5 s.
+              Every finalist closed two of four designs after extraction. Timing
+              SA remains the default because no challenger met the complete
+              selection rule.
+            </p>
+            <a
+              href="https://github.com/orbital18electron/SiliconMind/blob/main/docs/v097.md"
+              >Exploration protocol ↗</a
+            >
+            ·
+            <a
+              href="https://github.com/orbital18electron/SiliconMind/blob/main/docs/v098.md"
+              >Validation protocol ↗</a
+            >
+          </details>
+        </div>
+      </section>
+      <section id="paper" class="wrap section">
+        <div class="kicker">03 / Research paper</div>
+        <h2>
+          SiliconMind: Evaluating Graph-Guided Placement Under Equal Search Time
+        </h2>
+        <p>Vrishank Moharana · Independent research preprint · 10 pages</p>
+        <div class="buttons">
+          <button
+            class="btn hot"
+            id="read"
+            aria-expanded="false"
+            aria-controls="reader"
+          >
+            Read inline</button
+          ><a href="paper.pdf" class="btn" target="_blank" rel="noopener"
+            >Open PDF ↗</a
+          ><a
+            class="btn"
+            href="paper.pdf"
+            download="SiliconMind-IEEE-preprint.pdf"
+            >Download ↓</a
+          >
+        </div>
+        <div id="reader" hidden></div>
+      </section>
+      <section id="docs">
+        <div class="wrap section">
+          <div class="kicker">04 / Documentation</div>
+          <h2>Run your first placement</h2>
+          <p>
+            Use Python 3.11 or later in a fresh environment. These commands
+            reproduce the 24-cell multi-objective example on a CPU.
+          </p>
+          <pre><code>python -m pip install siliconmind
+siliconmind generate input.json --macros 24 --mode hierarchical --seed 7
+siliconmind place input.json multi.json --algorithm multi --seed 42
+siliconmind check multi.json
+siliconmind plot multi.json placement.png</code></pre>
+          <div class="buttons">
+            <a href="https://github.com/orbital18electron/SiliconMind#readme"
+              >Documentation ↗</a
+            ><a href="https://pypi.org/project/siliconmind/">PyPI ↗</a
+            ><a
+              href="https://github.com/orbital18electron/SiliconMind/blob/main/docs/v07.md"
+              >Local workbench ↗</a
+            >
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      SiliconMind · Research by Vrishank Moharana
+      <a href="#overview">Back to top ↑</a>
+    </footer>
+  </body>
+</html>
