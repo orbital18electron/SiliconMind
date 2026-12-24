@@ -166,7 +166,7 @@ def experiment(root, setup, c, name, send):
         "fingerprints": fingerprints,
         "hardware": platform.machine(),
         "python": platform.python_version(),
-        "version": "0.9.7",
+        "version": "0.9.8",
         "results": [],
     }
     base = metrics(initial, reference)
@@ -267,6 +267,7 @@ def create_app(root: Path, static: Path | None = None):
         keys = [
             s
             for s in (
+                "v098",
                 "v097",
                 "v096",
                 "v095",
@@ -282,6 +283,8 @@ def create_app(root: Path, static: Path | None = None):
         for name in ("v092", "v093", "v094", "v095", "v096"):
             if name in keys and (root / name / "detail.json").is_file():
                 keys.insert(keys.index(name) + 1, name + "-detail")
+        if "v098" in keys:
+            keys.insert(keys.index("v098") + 1, "v098-detail")
         return keys
 
     def physical(
@@ -300,18 +303,29 @@ def create_app(root: Path, static: Path | None = None):
             "v096",
             "v096-detail",
             "v097",
+            "v098",
+            "v098-detail",
         ] = "v08",
     ):
         if study.endswith("-detail"):
             name = study.removesuffix("-detail")
-            detail = root / name / "detail.json"
-            if not detail.is_file():
-                raise HTTPException(404, "Missing detailed validation")
             base = physical(name)
-            data = json.loads(detail.read_text())
-            inputs = {r["folder"]: r for r in base["rows"]}
+            if name == "v098":
+                settings = base["budgets"][-1]
+                data = base["detail"]
+                inputs = {
+                    r["folder"]: r
+                    for r in base["rows"]
+                    if r["budget_s"] == settings["seconds"]
+                }
+            else:
+                detail = root / name / "detail.json"
+                if not detail.is_file():
+                    raise HTTPException(404, "Missing detailed validation")
+                data = json.loads(detail.read_text())
+                settings = base["settings"]
+                inputs = {r["folder"]: r for r in base["rows"]}
             rows = [{**inputs[r["folder"]], **r} for r in data["rows"]]
-            settings = base["settings"]
             settings.update(
                 methods=list(settings["labels"]),
                 period_ns=settings["clock_ns"],
@@ -356,6 +370,8 @@ def create_app(root: Path, static: Path | None = None):
             "v096",
             "v096-detail",
             "v097",
+            "v098",
+            "v098-detail",
         ] = "v08",
     ):
         from .openroad import routing_view
@@ -368,6 +384,7 @@ def create_app(root: Path, static: Path | None = None):
             "v095",
             "v096",
             "v097",
+            "v098",
         ) and artifact not in {
             "setup.rpt",
             "hold.rpt",
@@ -377,7 +394,7 @@ def create_app(root: Path, static: Path | None = None):
         if not 0 <= index < len(rows):
             raise HTTPException(404, "Unknown routed placement")
         home = (root / study.removesuffix("-detail")).resolve()
-        if study == "v097":
+        if study in ("v097", "v098", "v098-detail"):
             home = home / str(float(rows[index]["budget_s"]))
             if home.is_symlink():
                 raise HTTPException(404, "Missing budget folder")
@@ -386,10 +403,12 @@ def create_app(root: Path, static: Path | None = None):
             folder
             / (
                 "closed"
-                if study in ("v092", "v093", "v094", "v095", "v096", "v097")
+                if study in ("v092", "v093", "v094", "v095", "v096", "v097", "v098")
                 else "detail"
             )
-            if study.startswith(("v092", "v093", "v094", "v095", "v096", "v097"))
+            if study.startswith(
+                ("v092", "v093", "v094", "v095", "v096", "v097", "v098")
+            )
             else folder
         )
         if base.is_symlink():

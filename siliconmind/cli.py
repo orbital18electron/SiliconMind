@@ -26,9 +26,30 @@ def weight_options(parser: ArgumentParser) -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = ArgumentParser(prog="siliconmind")
     commands = parser.add_subparsers(dest="command", required=True)
+    from . import selection
     from .openroad import METHODS
 
+    timing_place = commands.add_parser(
+        "place-timing",
+        help="Place a mapped Nangate45 design using the timing default or a finalist",
+    )
+    timing_place.add_argument("source", type=Path)
+    timing_place.add_argument("output", type=Path)
+    timing_place.add_argument("--top", required=True)
+    timing_place.add_argument("--seed", required=True, type=int)
+    timing_place.add_argument("--seconds", type=float, default=1.5)
+    timing_place.add_argument(
+        "--algorithm", choices=selection.METHODS, default=selection.DEFAULT
+    )
+    timing_place.add_argument("--models", type=Path, default=Path("runs/v098/4.5"))
+    timing_place.add_argument("--platform", type=Path, default=Path("runs/orfs"))
+    timing_place.add_argument(
+        "--binary", type=Path, default=Path("runs/v08-tools/env/bin/openroad")
+    )
+
     for cmd, desc in [
+        ("benchmark-098", "Validate four timing finalists and extract the first seed"),
+        ("report-098", "Select a timing solver from matched held-out results"),
         ("benchmark-097", "Run matched placement searches at multiple budgets"),
         ("report-097", "Combine matched global-route studies across budgets"),
         ("audit-096", "Measure the first approved override on fresh held-out seeds"),
@@ -60,7 +81,10 @@ def main(argv: list[str] | None = None) -> None:
     ]:
         advanced = commands.add_parser(cmd, help=desc)
         advanced.add_argument("output", type=Path)
+        if cmd in ("benchmark-098", "report-098"):
+            advanced.add_argument("--prior", type=Path, default=Path("runs/v097"))
         if cmd in (
+            "report-098",
             "report-091",
             "report-092",
             "report-093",
@@ -146,6 +170,7 @@ def main(argv: list[str] | None = None) -> None:
                 "benchmark-095",
                 "benchmark-096",
                 "benchmark-097",
+                "benchmark-098",
             ):
                 advanced.add_argument(
                     "--moves", type=Path, default=Path("runs/v094-training")
@@ -160,6 +185,7 @@ def main(argv: list[str] | None = None) -> None:
                         "benchmark-093",
                         "benchmark-094",
                         "benchmark-095",
+                        "benchmark-098",
                         "benchmark-097",
                         "benchmark-096",
                     )
@@ -168,7 +194,7 @@ def main(argv: list[str] | None = None) -> None:
                     else "runs/v091-training"
                 ),
             )
-            if cmd == "benchmark-097":
+            if cmd in ("benchmark-097", "benchmark-098"):
                 advanced.add_argument(
                     "--seconds", type=float, nargs="+", default=[1.5, 4.5]
                 )
@@ -178,7 +204,9 @@ def main(argv: list[str] | None = None) -> None:
                 "--seeds",
                 nargs="+",
                 type=int,
-                default=[72, 73, 74]
+                default=list(range(75, 80))
+                if cmd == "benchmark-098"
+                else [72, 73, 74]
                 if cmd == "benchmark-097"
                 else list(range(67, 72))
                 if cmd == "benchmark-096"
@@ -405,6 +433,14 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
+        if args.command in ("place-timing", "benchmark-098", "report-098"):
+            action = {
+                "place-timing": selection.place_timing,
+                "benchmark-098": selection.benchmark,
+                "report-098": selection.report,
+            }[args.command]
+            action(**{k: v for k, v in vars(args).items() if k != "command"})
+            return
         if args.command in ("benchmark-097", "report-097"):
             from . import scale
 

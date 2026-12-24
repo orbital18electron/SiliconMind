@@ -258,3 +258,30 @@ def test_budget_report_links(client, tmp_path):
     assert client.get("/api/physical/1/hold.rpt?study=v097").text == "4.5"
     assert client.get("/api/physical/0/hold.rpt?study=v097").text == "1.5"
     assert client.get("/api/physical/0/geometry?study=v097").status_code == 404
+
+
+def test_selection_paths_preserve_budget_and_phase(client, tmp_path):
+    root = tmp_path / "v098"
+    rows = []
+    for t in (1.5, 4.5):
+        for phase in ("closed", "detail"):
+            folder = root / str(t) / "case" / phase
+            folder.mkdir(parents=True)
+            (folder / "setup.rpt").write_text(f"{t} {phase}")
+        rows.append({"folder": "case", "design": "chip", "budget_s": t})
+    cfg = {
+        "labels": {"timing-sa": "Timing SA"},
+        "designs": {"chip": "x"},
+        "seconds": 4.5,
+        "clock_ns": 1,
+    }
+    data = {
+        "budgets": [cfg],
+        "rows": rows,
+        "detail": {"flow": "hash", "rows": [{"folder": "case"}]},
+    }
+    (root / "summary.json").write_text(json.dumps(data))
+    assert client.get("/api/studies").json() == ["v098", "v098-detail"]
+    url = "/api/physical/0/setup.rpt?study=v098"
+    assert client.get(url).text == "1.5 closed"
+    assert client.get(url + "-detail").text == "4.5 detail"

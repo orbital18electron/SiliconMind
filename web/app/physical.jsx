@@ -184,6 +184,7 @@ const studyNames = {
   v095: "Residual",
   v096: "Live learning",
   v097: "Runtime budgets",
+  v098: "Solver selection",
 };
 function studyTitle(id) {
   const [key, detail] = id.split("-");

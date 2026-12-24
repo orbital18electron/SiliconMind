@@ -36,7 +36,7 @@ def budgets(values):
     return sorted(values)
 
 
-def combine(studies):
+def combine(studies, methods=METHODS):
     """Require complete paired blocks and identical inputs, models and flow."""
     seconds = budgets([study["settings"]["seconds"] for study in studies])
     settings = []
@@ -46,12 +46,12 @@ def combine(studies):
     for study in sorted(studies, key=lambda d: d["settings"]["seconds"]):
         cfg, runs = study["settings"], study["rows"]
         t = cfg["seconds"]
-        if cfg["stage"] != "post_global_repair" or set(cfg["labels"]) != set(METHODS):
-            raise ValueError("Expected all five methods after global repair")
+        if cfg["stage"] != "post_global_repair" or set(cfg["labels"]) != set(methods):
+            raise ValueError("Expected all requested methods after global repair")
         if settings and any(cfg[k] != settings[0][k] for k in MATCH):
             raise ValueError("Benchmark inputs, models or flow differ across budgets")
         expected = {
-            (d, s, m) for d in cfg["designs"] for s in cfg["seeds"] for m in METHODS
+            (d, s, m) for d in cfg["designs"] for s in cfg["seeds"] for m in methods
         }
         keys = {(r["design"], r["seed"], r["method"]) for r in runs}
         if (
@@ -71,7 +71,7 @@ def combine(studies):
             baseline = current
         settings.append(cfg)
         rows.extend(dict(r, budget_s=t) for r in runs)
-        for method in METHODS:
+        for method in methods:
             part = [r for r in runs if r["method"] == method]
             comparison.append(
                 {
@@ -107,19 +107,23 @@ def combine(studies):
     }
 
 
-def report(output):
+def read_studies(output, methods=METHODS):
     studies = []
     for path in output.glob("*/summary.json"):
         study = json.loads(path.read_text())
         if path.parent.name != str(float(study["settings"]["seconds"])):
             raise ValueError("Budget folder does not match settings")
         studies.append(study)
-    result = combine(studies)
+    result = combine(studies, methods)
     manifest = output / "environment.json"
     if manifest.exists():
         result["environment"] = json.loads(manifest.read_text())
         if result["environment"]["seconds"] != result["seconds"]:
             raise ValueError("Missing or unexpected runtime budget")
+    return result
+
+
+def write_report(output, result):
     with (output / "results.csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(result["rows"][0]))
         writer.writeheader()
@@ -127,7 +131,11 @@ def report(output):
     (output / "summary.json").write_text(json.dumps(result, indent=2, allow_nan=False))
 
 
-def benchmark(output, seconds, **kwargs):
+def report(output):
+    write_report(output, read_studies(output))
+
+
+def initialize(output, seconds):
     times = budgets(seconds)
     output.mkdir(parents=True)
     (output / "environment.json").write_text(
@@ -143,6 +151,10 @@ def benchmark(output, seconds, **kwargs):
             indent=2,
         )
     )
-    for t in times:
+    return times
+
+
+def benchmark(output, seconds, **kwargs):
+    for t in initialize(output, seconds):
         directed.benchmark(output / str(float(t)), seconds=t, **kwargs)
     report(output)

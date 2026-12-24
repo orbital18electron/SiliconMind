@@ -13,6 +13,70 @@ const titles = {
 function delta(v) {
   return (v > 0 ? "+" : "") + v.toFixed(1);
 }
+function Selection({ decision, labels }) {
+  const names = {
+    hold: "hold passes",
+    closure: "closure",
+    overflow: "overflow",
+    interval: "interval",
+    majority: "design wins",
+    drc: "DRC",
+    extracted_gain: "extracted gain",
+  };
+  return (
+    <section className="card detail">
+      <h2>Recommended default · {labels[decision.default]}</h2>
+      <p>
+        Each finalist must beat Timing SA on most designs with a positive 95%
+        interval at every budget. It must also improve mean extracted setup
+        slack and preserve hold and closure counts without more routing
+        violations.
+      </p>
+      <div className="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Challenger</th>
+              <th>Check</th>
+              <th>Gain (ps)</th>
+              <th>Designs won</th>
+              <th>Failed criteria</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(decision.candidates).flatMap(([method, records]) =>
+              records.map((r) => {
+                const gains = Object.values(r.by_design_ps);
+                const failures = Object.keys(r.tests)
+                  .filter((k) => !r.tests[k])
+                  .map((k) => names[k]);
+                return (
+                  <tr key={method + r.stage + r.seconds}>
+                    <td>{labels[method]}</td>
+                    <td>
+                      {r.stage === "drc" ? "Extracted" : r.seconds + " s"}
+                    </td>
+                    <td>{delta(r.gain_ps)}</td>
+                    <td>
+                      {gains.filter((n) => n > 0).length} / {gains.length}
+                    </td>
+                    <td>{failures.join(", ") || "Passed"}</td>
+                  </tr>
+                );
+              }),
+            )}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Gains compare mean worst setup slack against Timing SA. Choose v0.9.8 ·
+        Extracted for routed paths at {decision.detail_seconds} s with seed{" "}
+        {decision.detail_seed}.
+      </p>
+    </section>
+  );
+}
+
 export default function Directed({ data, picker, study }) {
   const [budget, setBudget] = useState(0);
   const s = data.budgets?.[budget] ?? data.settings;
@@ -86,6 +150,9 @@ export default function Directed({ data, picker, study }) {
           <Download size={15} /> Study JSON
         </a>
       </div>
+      {data.selection && (
+        <Selection decision={data.selection} labels={s.labels} />
+      )}
       {data.budgets && (
         <section className="card detail">
           <h2>Mean worst setup slack after repair · ps</h2>

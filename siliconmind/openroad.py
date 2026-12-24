@@ -178,7 +178,17 @@ def measure(folder):
     missing = int(last(r"Found (\d+) unannotated drivers"))
     if missing:
         lines = log.split(" unannotated drivers.\n", 1)[-1].splitlines()[:missing]
-        drivers = {tuple(line.strip().split("/")) for line in lines}
+        # OpenSTA prints a top input as pN. DEF represents it as ( PIN pN ).
+        ports = {
+            ("PIN", line.strip())
+            for line in lines
+            if re.fullmatch(r"p\d+", line.strip())
+        }
+        drivers = ports | {
+            tuple(line.strip().split("/"))
+            for line in lines
+            if ("PIN", line.strip()) not in ports
+        }
         if len(drivers) != missing or any(len(pin) != 2 for pin in drivers):
             raise ValueError("Invalid driver report")
         nets = (
@@ -191,8 +201,12 @@ def measure(folder):
             raise ValueError("Missing DEF nets")
         for net in nets.split(";"):
             pins = re.findall(r"\( (\w+) (\w+) \)", net.partition("+")[0])
+            if len(pins) == 1:
+                ports.discard(pins[0])
             if len(pins) > 1 and drivers.intersection(pins):
                 raise ValueError("Unannotated connected driver")
+        if ports:
+            raise ValueError("Missing unannotated port in DEF")
     result = {
         "wire_um": round(sum(layers.values()), 2),
         "vias": int(last(r"Total number of vias = (\d+)")),

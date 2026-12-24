@@ -78,6 +78,16 @@ SM_COMPLETE
     with pytest.raises(ValueError, match="connected"):
         measure(tmp_path)
 
+    log.write_text(log.read_text().replace("u0/QN", "p10"))
+    path.write_text("\nNETS 1 ; - p10 ( PIN p10 ) + USE SIGNAL ; END NETS")
+    assert measure(tmp_path)["unannotated"] == 1
+    path.write_text("\nNETS 1 ; - p10 ( PIN p10 ) ( u1 D ) + USE SIGNAL ; END NETS")
+    with pytest.raises(ValueError, match="connected"):
+        measure(tmp_path)
+    path.write_text("\nNETS 1 ; - p1 ( PIN p1 ) + USE SIGNAL ; END NETS")
+    with pytest.raises(ValueError, match="Missing unannotated port"):
+        measure(tmp_path)
+
 
 def test_routed_timing_path(tmp_path):
     path = tmp_path / "routed.def"
