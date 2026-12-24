@@ -25,3 +25,36 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci --prefix web
       - run: npm --prefix web run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install '.[workbench]'
+      - name: Smoke test the fresh workbench
+        run: |
+          siliconmind-web --runs runs/smoke --port 8099 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --fail --retry 10 --retry-connrefused http://127.0.0.1:8099/api/info
+          FRESH_WORKBENCH=1 SILICONMIND_URL=http://127.0.0.1:8099 npm --prefix web test
+  distribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install build uv
+      - run: uv lock --check
+      - run: python -m build
+      - run: python tools/check_release.py dist
+      - name: Exercise the installed wheel without PyTorch
+        run: |
+          python -m pip install dist/*.whl
+          mkdir -p runs/wheel
+          cd runs/wheel
+          siliconmind --version
+          siliconmind generate input.json --macros 24 --mode hierarchical --seed 7
+          siliconmind place input.json placed.json --algorithm multi --seed 42
+          siliconmind check placed.json
+          siliconmind plot placed.json placement.png
+          test -s placement.png

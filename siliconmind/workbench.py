@@ -2,8 +2,6 @@
 
 import json
 import platform
-import sys
-from argparse import ArgumentParser
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -23,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from . import __version__
 from .classical import Budget, bottom_left, observer, refine
 from .efficient import efficient
 from .gasa import load_guide, optimize
@@ -166,7 +165,7 @@ def experiment(root, setup, c, name, send):
         "fingerprints": fingerprints,
         "hardware": platform.machine(),
         "python": platform.python_version(),
-        "version": "0.9.8",
+        "version": __version__,
         "results": [],
     }
     base = metrics(initial, reference)
@@ -213,7 +212,7 @@ def experiment(root, setup, c, name, send):
 
 
 def create_app(root: Path, static: Path | None = None):
-    app = FastAPI(title="SiliconMind")
+    app = FastAPI(title="SiliconMind", version=__version__)
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
     )
@@ -256,6 +255,7 @@ def create_app(root: Path, static: Path | None = None):
     def info():
         bench = root / "v064/summary.json"
         return {
+            "version": __version__,
             "methods": LABELS,
             "enabled": available(),
             "designs": designs(),
@@ -576,15 +576,3 @@ def create_app(root: Path, static: Path | None = None):
     if static:
         app.mount("/", StaticFiles(directory=static, html=True))
     return app
-
-
-def main():
-    import uvicorn
-
-    parser = ArgumentParser()
-    parser.add_argument("--port", type=int, default=8070)
-    args = parser.parse_args()
-    static = Path("web/out")
-    if not (static / "index.html").exists():
-        sys.exit("Build the interface first with npm --prefix web run build")
-    uvicorn.run(create_app(Path("runs"), static), host="127.0.0.1", port=args.port)

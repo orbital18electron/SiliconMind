@@ -1,43 +1,52 @@
 # SiliconMind
 
-SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.9.8
-generates synthetic circuits, places rectangular macros on a die, checks legality
-and optimizes weighted half-perimeter wirelength (HPWL), estimated routing
-demand and local area utilization. The [OpenROAD study](docs/v08.md) compares
-seven placement methods using detailed routes and extracted setup and hold timing.
-The [v0.9 benchmark](docs/v09.md) tests critical-path weighting, GraphSAGE
-and timing repair under equal placement time. In [v0.9.1](docs/v091.md)
-we compare directed and undirected GraphSAGE with classical annealing on
-1,033–5,267 cells using global routing after repair. The
-[v0.9.2 study](docs/v092.md) compares load-weighted GraphSAGE with classical
-SA, measures incremental timing repair and validates a subset with extracted RC.
-In [v0.9.3](docs/v093.md), GraphSAGE learns how timing changes during repair
-and guides selected Timing SA moves. A matched classical control tests how
-much the learned priorities contribute.
-The [v0.9.4 experiment](docs/v094.md) uses post-repair timing to train
-GraphSAGE to choose among legal destinations and compares it with Timing
-SA and the repair hybrid under equal search budgets.
-In [v0.9.5](docs/v095.md), GraphSAGE learns a bounded correction to the
-wirelength ranking and refreshes its cell embeddings halfway through search.
-The [v0.9.6 study](docs/v096.md) samples choices during annealing and tests
-whether a confidence threshold improves GraphSAGE overrides.
-The [v0.9.7 benchmark](docs/v097.md) compares Timing SA and all four
-hybrids on three ISCAS’89 designs under two placement budgets.
+**v0.9.9 · Release candidate for v1.0**
+
+SiliconMind is a CPU-based VLSI placement research toolkit. Generate a
+circuit or import mapped logic, compare legal placements and evaluate
+routed timing with OpenROAD. Everything runs locally.
+
+[Release notes and verification](docs/v099.md) · [Preliminary paper](docs/paper.md) · [Architecture](docs/architecture.md) · [Roadmap](ROADMAP.md)
+
+## Start here
+
+Use the repository or unpack the source archive. Run these commands
+from its root. The tested environment uses Python 3.11 on Apple Silicon.
+With uv, the committed lockfile selects the Python dependencies.
+
+```sh
+uv sync --locked --python 3.11 --extra workbench
+source .venv/bin/activate
+siliconmind --version
+```
+
+Alternatively, create a Python 3.11 virtual environment and run
+`python -m pip install -e '.[workbench]'`. For the CLI alone use
+`python -m pip install -e .`. Add the `ml` extra for PyTorch. For
+example, use `uv sync --locked --python 3.11 --extra workbench --extra ml`.
+Include every extra you want to retain when repeating `uv sync`.
+
+| Goal | Start with | Requirements |
+|---|---|---|
+| Compare macro placements | [First experiment](#run-the-first-command-line-experiment) | Python |
+| Run the graphical interface | [Workbench](docs/v07.md) | Workbench extra, Node.js 22 for the build |
+| Learn from circuits | [Dataset](docs/v04.md) and [GraphSAGE](docs/v05.md) | ML extra for training |
+| Place a clocked design | [Timing SA](docs/v098.md) | Mapped Yosys JSON, Nangate45, OpenROAD |
+| Evaluate physical timing | [OpenROAD](docs/v08.md) and [timing repair](docs/v093.md) | External EDA tools and platform files |
 
 ## Timing-aware placement
 
-[The v0.9.8 validation](docs/v098.md) compares four finalists on four
-held-out circuits. The new `siliconmind place-timing` command defaults
-to Timing SA for mapped Nangate45 netlists. It requires OpenROAD.
-The repair hybrid, MoveRank and Residual SAGE are optional learned solvers.
+`siliconmind place-timing` defaults to Timing SA. The repair hybrid,
+MoveRank and Residual SAGE load optional trained models. All four
+methods closed 10 of 20 starts at each budget in the [held-out
+validation](docs/v098.md). See the [research summary](docs/paper.md)
+for why we retained the classical default.
 
 ## Open the interactive workbench
 
-Use Python 3.11 and Node.js 22 from the checkout. With a virtual environment
-active, install the local web service and build the Next.js interface once.
+With the workbench extra installed and Node.js 22 available, run
 
 ```sh
-python -m pip install -e '.[workbench,ml]'
 npm ci --prefix web
 npm --prefix web run build
 siliconmind-web
@@ -45,21 +54,17 @@ siliconmind-web
 
 Open [SiliconMind on localhost](http://127.0.0.1:8070/). Compare two
 placements, inspect cells and heatmaps, follow convergence and export
-results. For classical algorithms alone, install `.[workbench]`. Trained
-checkpoints are local. The [workbench guide](docs/v07.md) explains how
-to enable the neural solvers and reproduce the example.
+results. The interface starts with classical methods if no learned
+checkpoints are present. The [workbench guide](docs/v07.md) explains
+how to enable neural solvers and reproduce the example.
 
 [![SiliconMind workbench comparing two GASA versions](docs/v07.png)](docs/v07.md)
 
 ## Run the first command-line experiment
 
-On macOS with Apple Silicon, use a native ARM64 Python 3.11 installation.
-From the checkout, run these commands in Terminal.
+With the virtual environment active, run
 
 ```sh
-python3.11 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e '.[dev]'
 mkdir -p runs
 siliconmind generate runs/input.json --macros 24 --mode hierarchical --seed 7
 siliconmind place runs/input.json runs/placed.json --seed 42
@@ -67,8 +72,6 @@ siliconmind check runs/placed.json
 siliconmind plot runs/placed.json runs/placement.png
 ```
 
-With uv installed, the first three commands can also be run as
-`uv venv --python 3.11`, `source .venv/bin/activate` and `uv pip install -e '.[dev]'`.
 After installation the experiment runs entirely on the CPU, offline.
 
 ![Example generated floorplan with connectivity](docs/placement.png)
@@ -76,7 +79,7 @@ After installation the experiment runs entirely on the CPU, offline.
 To compare placements fairly, reuse input.json and vary only the placement seed.
 Choose random, clustered or hierarchical connectivity with `--mode`.
 The check command exits with a nonzero status for illegal placements.
-The plot shows connectivity. Routing remains future work.
+The plot shows logical connectivity. Use OpenROAD for routed wires.
 
 ## Compare all five placers
 
@@ -207,6 +210,8 @@ candidate-count experiments and mapped circuit results.
 ## Development
 
 ```sh
+uv sync --locked --python 3.11 --extra dev --extra workbench --extra ml
+source .venv/bin/activate
 ruff check .
 ruff format --check .
 python -m pytest -q

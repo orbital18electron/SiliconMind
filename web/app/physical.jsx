@@ -146,23 +146,56 @@ function Route({ study, row, slot, layer, mode, options, change, methods }) {
 
 export default function Physical({ methods }) {
   const [studies, setStudies] = useState(null),
-    [study, change] = useState("");
+    [study, change] = useState(""),
+    [error, fail] = useState(false),
+    [refresh, retry] = useState(0);
   useEffect(() => {
+    setStudies(null);
+    fail(false);
     fetch("/api/studies")
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw Error("Failed to load studies");
+        return r.json();
+      })
       .then((list) => {
         change(list[0]);
         setStudies(list);
       })
-      .catch(() => setStudies([]));
-  }, []);
+      .catch(() => {
+        fail(true);
+        setStudies([]);
+      });
+  }, [refresh]);
   if (!studies) return <p>Loading studies…</p>;
   if (!studies.length)
     return (
-      <p>
-        Run siliconmind openroad runs/v08 or siliconmind benchmark-09 runs/v09
-        to view a study.
-      </p>
+      <section className="card collection">
+        <h2>
+          {error
+            ? "Could not load routing studies"
+            : "No local OpenROAD studies yet"}
+        </h2>
+        {error ? (
+          <p role="alert">
+            Check that the local service is running and try again.
+          </p>
+        ) : (
+          <>
+            <p>
+              Completed studies appear here with setup and hold timing, routing
+              reports and comparison tables.
+            </p>
+            <p>
+              Start with the platform and netlist instructions in{" "}
+              <code>docs/v08.md</code>. After the study finishes, refresh this
+              list. You can use the Workbench without OpenROAD.
+            </p>
+          </>
+        )}
+        <button className="secondary" onClick={() => retry(refresh + 1)}>
+          Refresh studies
+        </button>
+      </section>
     );
   return (
     <Study

@@ -459,7 +459,9 @@ function Collection({ page, history, info, load }) {
       </div>
       {!bench ? (
         <p>
-          Run{" "}
+          This view compares GASA with classical methods on repeated starts. To
+          populate it, train the move quality model following docs/v064.md, then
+          run{" "}
           <code>
             siliconmind benchmark-064 runs/v064 --quality
             runs/v063-graph/quality.json
@@ -727,7 +729,7 @@ export default function Page() {
             <span className="dot" />
             {info ? "Local CPU" : "Connecting"}
           </div>
-          <div className="version">v0.9.8</div>
+          {info && <div className="version">v{info.version}</div>}
           <IconButton title="Workbench guide" onClick={() => open("help")}>
             <HelpCircle />
           </IconButton>
@@ -957,7 +959,14 @@ export default function Page() {
           <p>
             Equal steps matches search length. Equal time includes solver setup,
             inference and streamed updates, with a soft deadline. A single run
-            can vary. Benchmarks shows repeated trials.
+            can vary. Open Benchmarks to see repeated trials.
+          </p>
+          <h3>Check timing</h3>
+          <p>
+            The OpenROAD tab shows completed local studies. Use Solver selection
+            to compare timing gains and Extracted to inspect routed wires.
+            Higher setup and hold slack is better. Negative slack indicates a
+            timing violation.
           </p>
           <h3>Read the die</h3>
           <p>

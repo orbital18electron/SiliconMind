@@ -1,0 +1,7 @@
+include AGENTS.md ROADMAP.md uv.lock
+recursive-include docs *.md *.png
+recursive-include examples *.v *.sh
+recursive-include tests *.py
+include web/package.json web/package-lock.json web/next.config.mjs web/smoke.mjs
+recursive-include web/app *.jsx *.css *.svg
+include tools/check_release.py

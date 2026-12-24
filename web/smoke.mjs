@@ -18,7 +18,7 @@ try {
         fullPage: true,
       });
   };
-  await page.goto("http://127.0.0.1:8070");
+  await page.goto(process.env.SILICONMIND_URL || "http://127.0.0.1:8070");
   await page.waitForSelector(".metrics");
   await page.waitForSelector(".primary:enabled");
   await click("Reset parameters");
@@ -70,6 +70,12 @@ try {
     await grab("benchmark");
     if (await button("Mapped").count()) await click("Mapped");
   }
+  if (process.env.FRESH_WORKBENCH) {
+    await click("OpenROAD");
+    await page.getByText("No local OpenROAD studies yet").waitFor();
+    await click("Refresh studies");
+    await page.getByText("No local OpenROAD studies yet").waitFor();
+  }
   await click("History");
   await page.locator(".saved").first().click();
   await page.waitForSelector(".metrics");
@@ -81,13 +87,11 @@ try {
   );
   await grab("mobile");
   await click("Import netlist");
-  await page
-    .locator("dialog input[type=file]")
-    .setInputFiles({
-      name: "test.json",
-      mimeType: "application/json",
-      buffer: Buffer.from("{}"),
-    });
+  await page.locator("dialog input[type=file]").setInputFiles({
+    name: "test.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
   await click("Import circuit");
   await page.locator("dialog [role=alert]").waitFor();
   await click("Close");

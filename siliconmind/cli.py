@@ -2,6 +2,7 @@ import subprocess
 from argparse import ArgumentParser
 from pathlib import Path
 
+from . import __version__
 from .benchmark import benchmark
 from .classical import ALGORITHMS, solve
 from .dataset import build_dataset, verify_dataset
@@ -25,6 +26,9 @@ def weight_options(parser: ArgumentParser) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     parser = ArgumentParser(prog="siliconmind")
+    parser.add_argument(
+        "--version", action="version", version=f"SiliconMind {__version__}"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     from . import selection
     from .openroad import METHODS
