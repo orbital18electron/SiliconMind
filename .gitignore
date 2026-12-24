@@ -8,3 +8,6 @@ build/
 dist/
 runs/
 .env
+web/.next/
+web/out/
+web/node_modules/

@@ -1,18 +1,70 @@
 # SiliconMind
 
-SiliconMind is a Python toolkit for VLSI macro placement research. Version 0.2
-generates synthetic circuits, places rectangular macros on a die, checks legality
-and measures weighted half-perimeter wirelength (HPWL).
+**v1.0.0 · Python 3.11 · [Apache License 2.0](LICENSE)**
 
-## Run the first experiment
+SiliconMind is a CPU-based VLSI placement research toolkit. Generate a
+circuit or import mapped logic, compare legal placements and evaluate
+routed timing with OpenROAD. Everything runs locally.
 
-On macOS with Apple Silicon, use a native ARM64 Python 3.11 installation.
-From the checkout, run these commands in Terminal.
+[Release notes and verification](docs/v100.md) · [Preliminary paper](docs/paper.md) · [Architecture](docs/architecture.md) · [Roadmap](ROADMAP.md)
+
+## Start here
+
+Use the repository or unpack the source archive. Run these commands
+from its root. The tested environment uses Python 3.11 on Apple Silicon.
+With uv, the committed lockfile selects the Python dependencies.
 
 ```sh
-python3.11 -m venv .venv
+uv sync --locked --python 3.11 --extra workbench
 source .venv/bin/activate
-python -m pip install -e '.[dev]'
+siliconmind --version
+```
+
+Alternatively, create a Python 3.11 virtual environment and run
+`python -m pip install -e '.[workbench]'`. For the CLI alone use
+`python -m pip install -e .`. Add the `ml` extra for PyTorch. For
+example, use `uv sync --locked --python 3.11 --extra workbench --extra ml`.
+Include every extra you want to retain when repeating `uv sync`.
+
+| Goal | Start with | Requirements |
+|---|---|---|
+| Compare macro placements | [First experiment](#run-the-first-command-line-experiment) | Python |
+| Run the graphical interface | [Workbench](docs/v07.md) | Workbench extra, Node.js 22 for the build |
+| Learn from circuits | [Dataset](docs/v04.md) and [GraphSAGE](docs/v05.md) | ML extra for training |
+| Place a clocked design | [Timing SA](docs/v098.md) | Mapped Yosys JSON, Nangate45, OpenROAD |
+| Evaluate physical timing | [OpenROAD](docs/v08.md) and [timing repair](docs/v093.md) | External EDA tools and platform files |
+
+## Timing-aware placement
+
+`siliconmind place-timing` defaults to Timing SA. The repair hybrid,
+MoveRank and Residual SAGE load optional trained models. All four
+methods closed 10 of 20 starts at each budget in the [held-out
+validation](docs/v098.md). See the [research summary](docs/paper.md)
+for why we retained the classical default.
+
+## Open the interactive workbench
+
+With the workbench extra installed and Node.js 22 available, run
+
+```sh
+npm ci --prefix web
+npm --prefix web run build
+siliconmind-web
+```
+
+Open [SiliconMind on localhost](http://127.0.0.1:8070/). Compare two
+placements, inspect cells and heatmaps, follow convergence and export
+results. The interface starts with classical methods if no learned
+checkpoints are present. The [workbench guide](docs/v07.md) explains
+how to enable neural solvers and reproduce the example.
+
+[![SiliconMind workbench comparing two GASA versions](docs/v07.png)](docs/v07.md)
+
+## Run the first command-line experiment
+
+With the virtual environment active, run
+
+```sh
 mkdir -p runs
 siliconmind generate runs/input.json --macros 24 --mode hierarchical --seed 7
 siliconmind place runs/input.json runs/placed.json --seed 42
@@ -20,8 +72,6 @@ siliconmind check runs/placed.json
 siliconmind plot runs/placed.json runs/placement.png
 ```
 
-With uv installed, the first three commands can also be run as
-`uv venv --python 3.11`, `source .venv/bin/activate` and `uv pip install -e '.[dev]'`.
 After installation the experiment runs entirely on the CPU, offline.
 
 ![Example generated floorplan with connectivity](docs/placement.png)
@@ -29,28 +79,139 @@ After installation the experiment runs entirely on the CPU, offline.
 To compare placements fairly, reuse input.json and vary only the placement seed.
 Choose random, clustered or hierarchical connectivity with `--mode`.
 The check command exits with a nonzero status for illegal placements.
-The plot shows connectivity. Routing remains future work.
+The plot shows logical connectivity. Use OpenROAD for routed wires.
 
-## Compare classical placers
+## Compare all five placers
 
 ```sh
-siliconmind place runs/input.json runs/greedy.json --algorithm greedy --seed 42
+siliconmind place runs/input.json runs/multi.json --algorithm multi --seed 42
+siliconmind check runs/multi.json
 siliconmind compare runs/input.json runs/comparison.png --seed 42
 siliconmind benchmark runs/results.csv --sizes 24 64 100 --trials 10
 ```
 
-Choose `random` (the v0.1 default), `bottom-left`, `greedy` or `anneal`.
-The comparison uses the same die scale across all four layouts.
+Choose `random` (the original default), `bottom-left`, `greedy`, `anneal` or
+`multi`. Only multi changes its placement decisions with `--weights`.
+The default is 50% HPWL, 30% routing hotspots and 20% density imbalance.
+Try a stronger preference for short connections with this command.
 
-![Four placements of the same hierarchical circuit](docs/comparison.png)
+```sh
+siliconmind place runs/input.json runs/wire.json --algorithm multi --seed 42 --weights 80 15 5
+```
 
-Greedy reduced estimated wirelength by a median 59.63% against random
-on 90 synthetic circuits. See [v0.2 results](docs/v02.md) for the timing,
-tradeoffs and exact experiment settings.
+Pass the same weights to `compare` or `benchmark` to score every method
+under that preference. Compare raw metrics across weight settings.
+The CSV includes seeds, weights, objective components, timing and failures.
+
+![Macro layouts and shared-scale heatmaps for five algorithms](docs/multi.png)
+
+See [v0.3 results and metric definitions](docs/v03.md) and the
+[original v0.2 experiment](docs/v02.md).
+
+## Build a placement dataset
+
+```sh
+siliconmind dataset runs/training --sizes 24 64 100 --count 10
+siliconmind verify-dataset runs/training
+```
+
+To include a real synthesized circuit, follow the [GCD walkthrough](docs/v04.md).
+It covers mapped Yosys JSON, LEF dimensions, generated labels, split rules,
+and the limits of the placement model.
+
+## Learn from placement pairs
+
+Install the optional PyTorch extra with `python -m pip install -e '.[ml]'`.
+Use the dataset created above to train GraphSAGE and a cell-only baseline.
+
+```sh
+siliconmind train-sage runs/training runs/model --epochs 150 --seed 42
+siliconmind predict-sage runs/training/hierarchical-24-16/random.json runs/model/sage.json runs/predictions.json
+```
+
+The predictions file contains 32-dimensional cell embeddings and suggested
+movements in fractions of the die dimensions. It must be checked for legality
+before using any moves. See the [training walkthrough and results](docs/v05.md).
+
+## Run graph-assisted adaptive simulated annealing
+
+With the model from the previous step, run a placement or a paired benchmark.
+Use new output paths for the trace and benchmark.
+
+```sh
+siliconmind place runs/input.json runs/gasa.json --algorithm gasa --seed 42 --checkpoint runs/model/sage.json --trace runs/trace.json
+siliconmind compare runs/input.json runs/placements.png --seed 42 --checkpoint runs/model/sage.json
+siliconmind benchmark-gasa runs/comparison-v06 --checkpoint runs/model/sage.json
+```
+
+The v0.6 benchmark includes all five classical methods, GASA and three
+controls. [Read the algorithm and results](docs/v06.md) before choosing
+a solver. Graph guidance had mixed results in the first experiment.
+
+## Compare GASA v0.6.1 with v0.6
+
+Use a dataset with random and multi-objective placements. Training creates
+three models. Their agreement controls how frequently the solver tries a
+guided move. The solver checks up to six destinations and refreshes predictions
+each quarter of the search.
+
+```sh
+siliconmind train-sage runs/training runs/ensemble --ensemble
+siliconmind place runs/input.json runs/revised.json --algorithm gasa-061 --checkpoint runs/ensemble/ensemble.json --seed 42
+siliconmind benchmark-061 runs/study --checkpoint runs/model/sage.json --ensemble runs/ensemble/ensemble.json
+```
+
+See [the v0.6.1 evaluation](docs/v061.md) for independent designs, timing
+budgets, paired metrics, and directions for adding mapped circuits.
+
+## Isolate the effects of GraphSAGE
+
+Use the same trained ensemble to compare nine search variants over three
+starts per circuit. The timed run compares the three main controls serially.
+
+```sh
+siliconmind ablate runs/steps --ensemble runs/ensemble/ensemble.json --workers 4
+siliconmind ablate runs/time --ensemble runs/ensemble/ensemble.json --timed
+```
+
+See the [v0.6.2 ablation report](docs/v062.md) for paired effects, uncertainty
+and instructions for including mapped designs.
+
+## Rank legal moves with GraphSAGE
+
+Version 0.6.3 learns the change in the default weighted score for individual
+relocations. Use the ML extra and a verified dataset with random and multi
+placements. The solver scores the selected move exactly before acceptance.
+
+```sh
+siliconmind train-quality runs/training runs/quality
+siliconmind place runs/input.json runs/ranked.json --algorithm gasa-063 --seed 42 --checkpoint runs/quality/quality.json --trace runs/ranking.json
+```
+
+See the [move quality study](docs/v063.md) for training targets, a worked
+example and comparisons with displacement GASA, classical searches, a
+feature-only model and exact candidate scoring.
+
+## Compare solvers under equal runtime
+
+Version 0.6.4 reuses the v0.6.3 checkpoint. It indexes occupied space,
+batches predictions across cells and adjusts how often it uses the network
+and how many alternatives it considers. The placement command uses a fixed
+step count. The benchmark runs each method separately with a wall-clock limit.
+
+```sh
+siliconmind place runs/input.json runs/efficient.json --algorithm gasa-064 --seed 42 --checkpoint runs/quality/quality.json --trace runs/efficient-trace.json
+siliconmind benchmark-064 runs/efficiency --quality runs/quality/quality.json
+```
+
+See the [runtime study](docs/v064.md) for the indexed classical control,
+candidate-count experiments and mapped circuit results.
 
 ## Development
 
 ```sh
+uv sync --locked --python 3.11 --extra dev --extra workbench --extra ml
+source .venv/bin/activate
 ruff check .
 ruff format --check .
 python -m pytest -q
@@ -58,3 +219,11 @@ python -m pytest -q
 
 See the [experiment notes](docs/research.md) for assumptions and the
 [roadmap](ROADMAP.md) for planned comparisons.
+
+
+## License
+
+SiliconMind’s original code is available under the [Apache License 2.0](LICENSE).
+See [third-party components](THIRD_PARTY.md) for dependencies and external
+research inputs. The distribution excludes third-party netlists, platform
+installations, checkpoints and private experiment data.

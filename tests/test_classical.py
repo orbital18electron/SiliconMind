@@ -58,7 +58,7 @@ def test_benchmark(tmp_path, capsys):
     main(["benchmark", str(path), "--sizes", "8", "--trials", "1"])
     with path.open() as f:
         rows = list(csv.DictReader(f))
-    assert len(rows) == 12
+    assert len(rows) == 3 * len(ALGORITHMS)
     assert all(not row["error"] and float(row["milliseconds"]) >= 0 for row in rows)
     assert "3 complete cases" in capsys.readouterr().out
 
@@ -70,7 +70,7 @@ def test_failure_recorded(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("siliconmind.benchmark.solve", fail)
     path = tmp_path / "report.csv"
     main(["benchmark", str(path), "--sizes", "4", "--trials", "1"])
-    assert path.read_text().count("could not fit") == 12
+    assert path.read_text().count("could not fit") == 3 * len(ALGORITHMS)
     assert "0 complete cases" in capsys.readouterr().out
 
 

@@ -1,6 +1,5 @@
 from collections.abc import Iterator
 from dataclasses import replace
-from itertools import combinations
 from random import Random
 
 from .model import Circuit, Macro
@@ -18,9 +17,13 @@ def validate(c: Circuit) -> None:
         x, y = m.origin
         if x < 0 or y < 0 or x + m.width > c.width or y + m.height > c.height:
             raise ValueError(f"{m.name} outside die")
-    for a, b in combinations(c.macros, 2):
-        if overlaps(a, b):
-            raise ValueError(f"{a.name} overlaps {b.name}")
+    active = []
+    for b in sorted(c.macros, key=lambda m: m.origin[0]):
+        active = [a for a in active if a.origin[0] + a.width > b.origin[0]]
+        for a in active:
+            if overlaps(a, b):
+                raise ValueError(f"{a.name} overlaps {b.name}")
+        active.append(b)
 
 
 def net_points(c: Circuit) -> Iterator[tuple[float, list[tuple[int, int]]]]:

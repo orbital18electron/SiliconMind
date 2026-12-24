@@ -7,14 +7,19 @@ from time import perf_counter_ns
 
 from .classical import ALGORITHMS, solve
 from .generate import MODES, generate
-from .placement import hpwl, validate
+from .objective import DEFAULT, Grid, Metrics, Weights, check_weights, score
+from .placement import validate
 
 
 def benchmark(
-    path: Path, sizes: tuple[int, ...] = (24, 64, 100), trials: int = 10
+    path: Path,
+    sizes: tuple[int, ...] = (24, 64, 100),
+    trials: int = 10,
+    weights: Weights = DEFAULT,
 ) -> None:
-    if trials < 1 or not sizes:
-        raise ValueError("Provide sizes and a positive trial count")
+    check_weights(weights)
+    if trials < 1 or not sizes or min(sizes) < 2:
+        raise ValueError("Provide sizes >=2 and a positive trial count")
     paired = {a: [] for a in ALGORITHMS}
     times = {a: [] for a in ALGORITHMS}
     with path.open("w", newline="", encoding="utf8") as stream:
@@ -29,58 +34,81 @@ def benchmark(
                 "hpwl",
                 "milliseconds",
                 "error",
+                "congestion",
+                "density",
+                "score",
+                "hpwl_weight",
+                "congestion_weight",
+                "density_weight",
             ]
         )
         for mode in MODES:
             for n in sizes:
                 for trial in range(trials):
                     circuit = generate(n, mode, 7 + trial)
-                    scores = {}
+                    results: dict[str, Metrics] = {}
                     for algorithm in ALGORITHMS:
+                        prefix = [mode, n, 7 + trial, 42 + trial, algorithm]
                         start = perf_counter_ns()
                         try:
-                            result = solve(circuit, 42 + trial, algorithm)
-                            elapsed = perf_counter_ns() - start
+                            result = solve(circuit, 42 + trial, algorithm, weights)
+                            elapsed = (perf_counter_ns() - start) / 1e6
                             validate(result)
-                            score = hpwl(result)
+                            values = Grid(result).metrics()
                         except ValueError as exc:
                             writer.writerow(
-                                [
-                                    mode,
-                                    n,
-                                    7 + trial,
-                                    42 + trial,
-                                    algorithm,
-                                    "",
-                                    "",
-                                    str(exc),
-                                ]
+                                [*prefix, "", "", str(exc), "", "", "", *weights]
                             )
                             continue
+                        results[algorithm] = values
+                        times[algorithm].append(elapsed)
+                        objective = (
+                            score(values, results["random"], weights)
+                            if "random" in results
+                            else ""
+                        )
                         writer.writerow(
                             [
-                                mode,
-                                n,
-                                7 + trial,
-                                42 + trial,
-                                algorithm,
-                                score,
-                                elapsed / 1e6,
+                                *prefix,
+                                values.hpwl,
+                                elapsed,
                                 "",
+                                values.congestion,
+                                values.density,
+                                objective,
+                                *weights,
                             ]
                         )
-                        times[algorithm].append(elapsed / 1e6)
-                        scores[algorithm] = score
-                    if len(scores) == len(ALGORITHMS) and scores["random"] > 0:
-                        for algorithm, score in scores.items():
-                            paired[algorithm].append(
-                                100 * (1 - score / scores["random"])
-                            )
+                    if len(results) == len(ALGORITHMS):
+                        for a, v in results.items():
+                            paired[a].append((*v, score(v, results["random"], weights)))
     total = len(sizes) * len(MODES) * trials
     print(
-        f"Median HPWL reduction on {len(paired['random'])} complete cases | median solve time on legal runs"
+        f"Medians on {len(paired['random'])} complete cases | solve time on legal runs"
     )
+    print("Algorithm    Legal       HPWL  Congestion  Density RMS  Score   Time")
     for a in ALGORITHMS:
-        gain = f"{median(paired[a]):.2f}%" if paired[a] else "n/a"
         runtime = f"{median(times[a]):.3f} ms" if times[a] else "n/a"
-        print(f"{a:12} {len(times[a])}/{total} legal | {gain:>8} | {runtime}")
+        summary = "n/a"
+        if paired[a]:
+            h, c, d, s = map(median, zip(*paired[a], strict=True))
+            summary = f"{h:9g} {c:10.4f} {d:11.2%} {s:7.4f}"
+        print(f"{a:12} {len(times[a])}/{total} {summary} {runtime}")
+
+    if paired["multi"]:
+        print("Median paired change from each baseline to multi (negative is lower)")
+        for a in ALGORITHMS:
+            if a == "multi":
+                continue
+            cases = list(zip(paired["multi"], paired[a], strict=True))
+            changes = []
+            for i, label in enumerate(("HPWL", "hotspots", "imbalance", "score")):
+                ratios = [
+                    100 * (candidate[i] / base[i] - 1)
+                    for candidate, base in cases
+                    if base[i] > 0
+                ]
+                value = f"{median(ratios):+.2f}%" if ratios else "n/a"
+                changes.append(f"{label} {value}")
+            wins = sum(candidate[-1] < base[-1] for candidate, base in cases)
+            print(f"{a:12} {' | '.join(changes)} | lower score {wins}/{len(cases)}")
