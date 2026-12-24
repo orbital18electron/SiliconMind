@@ -1,6 +1,6 @@
 # SiliconMind
 
-**v1.0.0 · Python 3.11 · [Apache License 2.0](LICENSE)**
+**[Research platform v1.1](https://siliconmind-self.vercel.app/) · Python package v1.0.0 · Python 3.11 · [Apache License 2.0](LICENSE)**
 
 **An independent research project by Vrishank Moharana**
 
@@ -11,6 +11,15 @@ You can generate circuits, import mapped logic, compare legal placements and
 measure how much of a placement advantage survives routing and timing repair.
 
 [Install from PyPI](https://pypi.org/project/siliconmind/) · [Read the 10-page preprint](https://github.com/orbital18electron/SiliconMind/blob/main/docs/SiliconMind-IEEE-preprint.pdf) · [Release notes](docs/v100.md) · [Architecture](docs/architecture.md) · [Roadmap](ROADMAP.md)
+
+## Explore online
+
+[Compare placements](https://siliconmind-self.vercel.app/#demo) · [Explore benchmarks](https://siliconmind-self.vercel.app/#benchmarks) · [Read the paper](https://siliconmind-self.vercel.app/#paper)
+
+The [public platform](docs/v11.md) lets you inspect 15 saved layouts across
+three circuits, trace individual cells and compare congestion and density.
+Switch between 1.5 s and 4.5 s search budgets to see how the timing results
+change. Use the local workbench for new runs and your own inputs.
 
 ## Try it in a minute
 
