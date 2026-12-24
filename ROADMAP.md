@@ -22,4 +22,4 @@
 - **0.9.7** — Compare all five solvers on larger ISCAS’89 circuits with matched runtime budgets. See the [study](docs/v097.md).
 - **0.9.8** — Select the timing placement default using held-out circuits, five seeds and extracted routing checks. See the [validation](docs/v098.md).
 - **0.9.9** — Verify the [release candidate](docs/v099.md), package installation and summarize [research findings](docs/paper.md).
-- **1.0** — Prepare a public release and preliminary research paper.
+- **1.0** — Package the [v1.0 release](docs/v100.md) with Apache 2.0 licensing, verified artifacts and the [preliminary paper](docs/paper.md).

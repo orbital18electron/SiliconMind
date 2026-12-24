@@ -1,12 +1,12 @@
 # SiliconMind
 
-**v0.9.9 · Release candidate for v1.0**
+**v1.0.0 · Python 3.11 · [Apache License 2.0](LICENSE)**
 
 SiliconMind is a CPU-based VLSI placement research toolkit. Generate a
 circuit or import mapped logic, compare legal placements and evaluate
 routed timing with OpenROAD. Everything runs locally.
 
-[Release notes and verification](docs/v099.md) · [Preliminary paper](docs/paper.md) · [Architecture](docs/architecture.md) · [Roadmap](ROADMAP.md)
+[Release notes and verification](docs/v100.md) · [Preliminary paper](docs/paper.md) · [Architecture](docs/architecture.md) · [Roadmap](ROADMAP.md)
 
 ## Start here
 
@@ -219,3 +219,11 @@ python -m pytest -q
 
 See the [experiment notes](docs/research.md) for assumptions and the
 [roadmap](ROADMAP.md) for planned comparisons.
+
+
+## License
+
+SiliconMind’s original code is available under the [Apache License 2.0](LICENSE).
+See [third-party components](THIRD_PARTY.md) for dependencies and external
+research inputs. The distribution excludes third-party netlists, platform
+installations, checkpoints and private experiment data.

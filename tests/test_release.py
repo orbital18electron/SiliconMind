@@ -54,3 +54,17 @@ def test_web_port(port, capsys):
     with pytest.raises(SystemExit):
         launcher.main(["--port", port])
     assert "Port must be" in capsys.readouterr().err
+
+
+def test_license_consistency():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    package = json.loads((ROOT / "web/package.json").read_text())
+    lock = json.loads((ROOT / "web/package-lock.json").read_text())
+    assert (
+        project["license"]
+        == package["license"]
+        == lock["packages"][""]["license"]
+        == "Apache-2.0"
+    )
+    assert set(project["license-files"]) == {"LICENSE", "THIRD_PARTY.md"}
+    assert "END OF TERMS AND CONDITIONS" in (ROOT / "LICENSE").read_text()

@@ -21,6 +21,11 @@ def check(folder):
         item["version"] != version for item in (package, lock, lock["packages"][""])
     ):
         raise ValueError("Python and web versions differ")
+    license_id = project["license"]
+    if any(
+        item.get("license") != license_id for item in (package, lock["packages"][""])
+    ):
+        raise ValueError("Python and web licenses differ")
     stem = "siliconmind-" + version
     source = folder / (stem + ".tar.gz")
     wheel = folder / (stem + "-py3-none-any.whl")
@@ -31,18 +36,22 @@ def check(folder):
         for p in (ROOT / "siliconmind").iterdir()
         if p.suffix in (".py", ".tcl")
     }
-    required = code | {
-        "README.md",
-        "pyproject.toml",
-        "ROADMAP.md",
-        "uv.lock",
-        "MANIFEST.in",
-        "web/package.json",
-        "web/package-lock.json",
-        "web/next.config.mjs",
-        "web/smoke.mjs",
-        "tools/check_release.py",
-    }
+    required = (
+        code
+        | set(project["license-files"])
+        | {
+            "README.md",
+            "pyproject.toml",
+            "ROADMAP.md",
+            "uv.lock",
+            "MANIFEST.in",
+            "web/package.json",
+            "web/package-lock.json",
+            "web/next.config.mjs",
+            "web/smoke.mjs",
+            "tools/check_release.py",
+        }
+    )
     for directory, patterns in (
         ("docs", ("*.md", "*.png")),
         ("web/app", ("*.jsx", "*.css", "*.svg")),
@@ -86,6 +95,11 @@ def check(folder):
         metadata = BytesParser().parsebytes(archive.read(info + "METADATA"))
         if metadata["Version"] != version or metadata["Name"] != project["name"]:
             raise ValueError("Wrong package metadata")
+        if metadata["License-Expression"] != license_id:
+            raise ValueError("Missing or incorrect wheel license")
+        for file in project["license-files"]:
+            if archive.read(info + "licenses/" + file) != (ROOT / file).read_bytes():
+                raise ValueError(f"Incorrect wheel notice {file}")
         entries = archive.read(info + "entry_points.txt").decode()
         for name, target in project["scripts"].items():
             if f"{name} = {target}" not in entries.splitlines():

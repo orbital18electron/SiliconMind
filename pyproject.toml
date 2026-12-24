@@ -1,12 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "siliconmind"
-version = "0.9.9"
+version = "1.0.0"
 description = "CPU-based VLSI placement experiments, timing-aware search and OpenROAD validation"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY.md"]
 requires-python = ">=3.11"
 dependencies = ["matplotlib>=3.8,<4", "numpy>=1.24"]
 
