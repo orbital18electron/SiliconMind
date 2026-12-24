@@ -41,7 +41,7 @@
       <section class="hero">
         <div class="wrap intro">
           <div class="copy">
-            <div class="kicker">Open-source research <b>v1.1</b></div>
+            <div class="kicker">Open-source research <b>v1.2</b></div>
             <h1>SiliconMind<span>.</span></h1>
             <p>
               Explore how classical algorithms and graph neural networks place
@@ -108,6 +108,95 @@
         <div class="kicker">01 / Interactive demo</div>
         <div class="heading">
           <h2>Placement explorer</h2>
+          <div id="mode" class="tabs">
+            <button value="live" aria-pressed="true">Live solver</button
+            ><button value="saved">Saved examples</button>
+          </div>
+        </div>
+        <div id="live">
+          <p>
+            Generate a circuit and watch the best legal layout improve beside
+            its starting point. All computation runs in your browser.
+          </p>
+          <form id="settings">
+            <label
+              >Connectivity<select name="mode">
+                <option value="hierarchical">Hierarchical</option>
+                <option value="clustered">Clustered</option>
+                <option value="random">Random</option>
+              </select></label
+            >
+            <label
+              >Cells · 4–128<input
+                name="count"
+                type="number"
+                min="4"
+                max="128"
+                required
+                value="24"
+            /></label>
+            <label
+              >Circuit seed<input
+                name="seed"
+                type="number"
+                min="0"
+                max="999999"
+                required
+                value="7"
+            /></label>
+            <label
+              >Placement seed<input
+                name="start"
+                type="number"
+                min="0"
+                max="999999"
+                required
+                value="42"
+            /></label>
+            <label
+              >Algorithm<select name="method">
+                <option value="multi">Multi-objective</option>
+                <option value="greedy">Greedy</option>
+                <option value="anneal">Simulated annealing</option>
+              </select></label
+            >
+            <button class="btn" type="submit">Generate</button>
+          </form>
+          <div class="transport">
+            <button class="btn hot" id="run" disabled>Run placement</button>
+            <button id="step" class="btn" disabled>Step</button>
+            <label
+              >Speed<select id="speed">
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1×</option>
+                <option value="4">4×</option>
+                <option value="16">16×</option>
+              </select></label
+            >
+            <div class="track">
+              <span id="status" role="status">Generating…</span
+              ><progress
+                id="progress"
+                value="0"
+                max="1"
+                aria-label="Search progress"
+              ></progress>
+            </div>
+            <button id="export" disabled>Save JSON ↓</button>
+          </div>
+          <div class="telemetry">
+            <div><small id="objective"></small><strong id="cost"></strong></div>
+            <svg
+              id="trace"
+              viewBox="0 0 500 54"
+              preserveAspectRatio="none"
+              role="img"
+              aria-label="Best objective over proposals"
+            ></svg>
+            <div id="counts"></div>
+          </div>
+        </div>
+        <div id="saved" hidden>
           <label
             >Circuit
             <select id="circuit">
@@ -116,12 +205,12 @@
               <option value="random">Random · 64 cells</option>
             </select></label
           >
+          <p>
+            Compare saved solver outputs from the same starting layout. Try a 3D
+            heatmap under Congestion or Density, or select a cell to trace its
+            connections in both views.
+          </p>
         </div>
-        <p>
-          Compare saved solver outputs from the same starting layout. Try a 3D
-          heatmap under Congestion or Density, or select a cell to trace its
-          connections in both views.
-        </p>
         <div class="controls">
           <div class="tabs" id="layers">
             <button aria-pressed="true" value="nets">Wiring</button
@@ -137,6 +226,14 @@
         <details>
           <summary>How to read the layouts</summary>
           <p>
+            Live search attempts 60 moves per cell. Greedy and annealing
+            minimize HPWL. Annealing can accept temporary increases as it cools.
+            Multi-objective minimizes 50% HPWL, 30% hotspot demand and 20%
+            density RMS, each relative to the starting layout. The chart tracks
+            the best score found. Step tries one move, including rejected moves.
+            Speed controls display pacing.
+          </p>
+          <p>
             Each rectangle is a movable cell. Lines connect pins to a common
             center for each multi-pin net. HPWL sums the horizontal and vertical
             spans of the nets in die units. Hotspot demand averages the four
@@ -145,10 +242,10 @@
             measure routed slack.
           </p>
           <p>
-            Generation seed 7 · placement seed 42 · 60 proposals per cell for
-            search methods. GASA uses the v0.6.4 policy and trained v0.6.3
-            checkpoint. These examples compare fixed work, while the timing
-            study below fixes search time.
+            Saved examples use generation seed 7 · placement seed 42 · 60
+            proposals per cell for search methods. GASA uses the v0.6.4 policy
+            and trained v0.6.3 checkpoint. These examples compare fixed work,
+            while the timing study below fixes search time.
           </p>
           <a href="examples.json" download>Download example data ↓</a>
         </details>

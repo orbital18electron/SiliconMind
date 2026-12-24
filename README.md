@@ -1,6 +1,6 @@
 # SiliconMind
 
-**[Research platform v1.1](https://siliconmind-research.vercel.app/) · Python package v1.0.0 · Python 3.11 · [Apache License 2.0](LICENSE)**
+**[Research platform v1.2](https://siliconmind-research.vercel.app/) · Python package v1.0.0 · Python 3.11 · [Apache License 2.0](LICENSE)**
 
 **An independent research project by Vrishank Moharana**
 
@@ -14,14 +14,17 @@ measure how much of a placement advantage survives routing and timing repair.
 
 ## Explore online
 
-[Compare placements](https://siliconmind-research.vercel.app/#demo) · [Explore benchmarks](https://siliconmind-research.vercel.app/#benchmarks) · [Read the paper](https://siliconmind-research.vercel.app/#paper)
+[Run the live solver](https://siliconmind-research.vercel.app/#demo) · [Explore benchmarks](https://siliconmind-research.vercel.app/#benchmarks) · [Read the paper](https://siliconmind-research.vercel.app/#paper)
 
-Visit the [official SiliconMind website](https://siliconmind-research.vercel.app/) to
-separate the chip layers, inspect 15 saved layouts across three circuits and
-compare congestion and density in 3D. Select a column to see the measured
-values for that region in both layouts. See the [platform guide](docs/v11.md).
+The [v1.2 browser solver](docs/v12.md) generates circuits of 4–128 cells and
+runs greedy, annealing or multi-objective placement on your device.
+Choose connectivity and seeds, then run, pause or step through the search.
+Compare the best legal layout against its random start, inspect 3D heatmaps
+and export a JSON placement for the Python CLI. The separate **Saved examples**
+tab includes GraphSAGE results from the trained checkpoint.
+
 Switch between 1.5 s and 4.5 s search budgets to see how the timing results
-change. Use the local workbench for new runs and your own inputs.
+change. Use the local workbench for imported designs and trained models.
 
 ## Try it in a minute
 

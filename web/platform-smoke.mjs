@@ -19,6 +19,48 @@ try {
       await p.screenshot({ path: process.env.CAPTURE + "/" + width + ".png" });
     await p.click(".explode");
     assert.equal(await p.locator(".cell").count(), 48);
+
+    const waitState = (text) =>
+      p.getByText(text, { exact: true }).first().waitFor();
+    await p.click("#step");
+    await waitState("Paused");
+    assert.match(await p.innerText("#counts"), /^1 \//);
+    await p.click("#run");
+    await p.waitForFunction(
+      () => document.querySelector("#progress").value > 0.04,
+    );
+    await p.click("#run");
+    await waitState("Paused");
+    await p.selectOption("#speed", "16");
+    await p.click("#run");
+    await waitState("Complete");
+    assert.match(await p.innerText(".panel:last-child .metrics"), /2,841/);
+    if (process.env.CAPTURE) {
+      await p
+        .locator("#demo")
+        .screenshot({ path: process.env.CAPTURE + "/live-" + width + ".png" });
+      const download = p.waitForEvent("download");
+      await p.click("#export");
+      await (
+        await download
+      ).saveAs(process.env.CAPTURE + "/demo-" + width + ".json");
+    }
+    await p.fill("[name=count]", "37");
+    await p.fill("[name=seed]", "123");
+    await p.fill("[name=start]", "51");
+    await p.selectOption("[name=mode]", "clustered");
+    await p.selectOption("[name=method]", "anneal");
+    await p.click("#settings button");
+    await waitState("Ready");
+    assert.equal(await p.locator(".cell").count(), 74);
+    await p.click("#run");
+    await waitState("Complete");
+    await p.click("[value=saved]");
+    await p.waitForSelector(".panel select");
+    await p.click("[value=live]");
+    await p.waitForSelector(".cell");
+    await p.click("[value=saved]");
+    await p.waitForSelector(".panel select");
     await p.click(".cell");
     assert.match(await p.innerText("#inspection"), /incident nets/);
     await p.selectOption("#circuit", "random");

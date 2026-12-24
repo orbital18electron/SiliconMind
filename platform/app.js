@@ -49,13 +49,11 @@ function terrain(values, max) {
 }
 function inspectBin(i) {
   bin = i;
-  const c = data[$("#circuit").value];
+  const c = selected();
   all(".column").forEach((g) =>
     g.setAttribute("aria-pressed", String(+g.dataset.bin === i)),
   );
-  const scores = all(".panel select").map((s) =>
-    c.results[s.value][layer][i].toFixed(3),
-  );
+  const scores = layoutsFor(c).map((r) => r[layer][i].toFixed(3));
   $("#inspection").textContent =
     "Bin (" +
     ((i % 6) + 1) +
@@ -65,15 +63,16 @@ function inspectBin(i) {
     scores.join(" vs ");
 }
 function show() {
+  if (!selected() || !$(".panel")) return;
   const raised = depth && layer !== "nets";
   $("#depth").hidden = layer === "nets";
   $("#depth").setAttribute("aria-pressed", String(raised));
   $("#depth").textContent = raised ? "2D view" : "3D view";
 
-  const c = data[$("#circuit").value],
+  const c = selected(),
     W = c.width,
     H = c.height;
-  const layouts = all(".panel select").map((s) => c.results[s.value]);
+  const layouts = layoutsFor(c);
   const related = c.nets.filter((n) => pick === null || n.includes(pick));
   const near = new Set(related.flat());
   const max =
@@ -230,8 +229,209 @@ function show() {
     else inspectBin(bin);
   }
 }
-async function init() {
-  data = await fetch("examples.json").then((r) => r.json());
+let live = true,
+  circuit,
+  worker,
+  config,
+  last,
+  running = false,
+  pending = false,
+  timer,
+  historyPoints = [];
+const settings = $("#settings");
+function selected() {
+  return live ? circuit : data?.[$("#circuit").value];
+}
+function layoutsFor(c) {
+  return live
+    ? [c.results.random, c.results.best]
+    : all(".panel select").map((s) => c.results[s.value]);
+}
+function stop() {
+  clearTimeout(timer);
+  running = false;
+  $("#panels").classList.remove("playing");
+}
+function state(message) {
+  const done = last && last.step === last.total;
+  $("#status").textContent =
+    message ||
+    (done
+      ? "Complete"
+      : running
+        ? "Optimizing"
+        : last?.step
+          ? "Paused"
+          : "Ready");
+  $("#run").textContent = done
+    ? "Run again"
+    : running
+      ? "Pause"
+      : last?.step
+        ? "Resume"
+        : "Run placement";
+  $("#run").disabled = !last && !message?.startsWith("Settings");
+  $("#step").disabled = !last || done || running || pending;
+  $("#export").disabled = !last;
+  $("#panels").classList.toggle("playing", running);
+}
+function drawTrace() {
+  const { best, step, total, accepted } = last;
+  const initial = historyPoints[0][1];
+  const reduction = (100 * (initial - best)) / (initial || 1);
+  $("#progress").value = step / total;
+  $("#counts").textContent =
+    step.toLocaleString("en-US") +
+    " / " +
+    total.toLocaleString("en-US") +
+    " proposals · " +
+    accepted +
+    " accepted";
+  $("#objective").textContent =
+    config.method === "multi" ? "Best weighted score" : "Best HPWL";
+  $("#cost").textContent =
+    best.toFixed(config.method === "multi" ? 4 : 0) +
+    " · " +
+    reduction.toFixed(1) +
+    "% lower";
+  const points = historyPoints.map(([n, v]) => [
+    (n / total) * 500,
+    4 + 46 * (1 - v / (initial || 1)),
+  ]);
+  const [x, y] = points.at(-1);
+  $("#trace").innerHTML =
+    `<path d="M0 4H500M0 27H500M0 50H500" stroke="#ffffff22"/><polyline points="${points.join(" ")}" stroke="#ff7842" stroke-width="2" vector-effect="non-scaling-stroke" fill="none"/><circle cx="${x}" cy="${y}" r="3" fill="#fff"/>`;
+}
+function advance(single = false) {
+  if (!worker || pending || !last || last.step === last.total) return;
+  pending = true;
+  worker.postMessage({
+    batch: single
+      ? 1
+      : Math.max(1, Math.round((last.total * Number($("#speed").value)) / 120)),
+  });
+  state();
+}
+function discard(message) {
+  stop();
+  worker?.terminate();
+  worker = null;
+  pending = false;
+  last = null;
+  circuit = null;
+  $("#panels").replaceChildren();
+  for (const id of [
+    "trace",
+    "cost",
+    "objective",
+    "counts",
+    "inspection",
+    "legend",
+  ])
+    $("#" + id).replaceChildren();
+  $("#progress").value = 0;
+  state(message);
+}
+function launch(auto) {
+  if (!settings.reportValidity()) return;
+  discard("Generating…");
+  pick = null;
+  bin = null;
+  config = Object.fromEntries(new FormData(settings));
+  for (const key of ["seed", "start", "count"])
+    config[key] = Number(config[key]);
+  running = auto;
+  const engine = new Worker("./worker.js", { type: "module" });
+  worker = engine;
+  engine.onerror = () => {
+    if (engine === worker) discard("Worker unavailable. Try Saved examples.");
+  };
+  engine.onmessage = ({ data: frame }) => {
+    if (engine !== worker) return;
+    if (frame.error) {
+      discard(frame.error);
+      return;
+    }
+    pending = false;
+    if (frame.circuit) {
+      circuit = { ...frame.circuit, results: { random: frame.initial } };
+      historyPoints = [];
+      $("#panels").innerHTML = [
+        "Random start",
+        methods[config.method] + " · Best",
+      ]
+        .map(
+          (name) =>
+            `<div class="panel"><strong>${name}</strong><svg aria-label="${name}"></svg><div class="metrics"></div></div>`,
+        )
+        .join("");
+    }
+    circuit.results.best = frame.result;
+    last = frame;
+    historyPoints.push([frame.step, frame.best]);
+    if (frame.step === frame.total) stop();
+    drawTrace();
+    state();
+    show();
+    if (running) timer = setTimeout(() => advance(), 48);
+  };
+  engine.postMessage({ config });
+}
+function bindLive() {
+  settings.oninput = () => discard("Settings changed");
+  settings.onsubmit = (e) => {
+    e.preventDefault();
+    launch(false);
+  };
+  $("#run").onclick = () => {
+    if (!running && settings.checkValidity())
+      $(".transport").scrollIntoView({ block: "start", behavior: "instant" });
+
+    if (!last || last.step === last.total) {
+      launch(true);
+      return;
+    }
+    if (running) stop();
+    else {
+      running = true;
+      advance();
+    }
+    state();
+  };
+  $("#step").onclick = () => advance(true);
+  $("#export").onclick = () => {
+    const { width, height, cells, nets } = circuit;
+    const macros = cells.map(([width, height], i) => {
+      const [x, y] = last.result.xy[i];
+      return { name: "M" + i, width, height, x, y };
+    });
+    const output = {
+      width,
+      height,
+      macros,
+      nets: nets.map((net) => ({
+        weight: 1,
+        pins: net.map((i) => ({
+          macro: "M" + i,
+          dx: cells[i][0] >> 1,
+          dy: cells[i][1] >> 1,
+        })),
+      })),
+    };
+    const link = document.createElement("a");
+    link.download = `siliconmind-${config.mode}-${config.count}-${config.seed}-${config.start}-${config.method}-${last.step}.json`;
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify(output, null, 2)], { type: "application/json" }),
+    );
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+}
+
+async function savedPanels() {
+  if (!data) data = await fetch("examples.json").then((r) => r.json());
+  if (live) return;
+
   $("#panels").innerHTML = ["random", "gasa-064"]
     .map(
       (id, i) =>
@@ -260,6 +460,26 @@ async function init() {
     pick = null;
     show();
   };
+  show();
+}
+function init() {
+  bindLive();
+  tabs("#mode", (v) => {
+    if ((v === "live") === live) return;
+    discard("");
+    live = v === "live";
+    $("#live").hidden = !live;
+    $("#saved").hidden = live;
+    pick = null;
+    bin = null;
+    depth = false;
+    $("#layers button").click();
+    if (live) launch(false);
+    else
+      savedPanels().catch(() => {
+        if (!live) $("#panels").textContent = "Saved examples unavailable.";
+      });
+  });
   tabs("#layers", (v) => {
     layer = v;
     show();
@@ -272,6 +492,12 @@ async function init() {
     depth = false;
     bin = null;
     pick = null;
+    if (live) {
+      settings.reset();
+      $("#layers button").click();
+      launch(false);
+      return;
+    }
     $("#circuit").selectedIndex = 0;
     all(".panel select").forEach(
       (s, i) => (s.value = i ? "gasa-064" : "random"),
@@ -279,6 +505,10 @@ async function init() {
     $("#layers button").click();
   };
   function choose(e) {
+    if (running) {
+      stop();
+      state();
+    }
     const g = e.target.closest(".column");
     if (g) {
       inspectBin(+g.dataset.bin);
@@ -298,13 +528,9 @@ async function init() {
       choose(e);
     }
   };
-  show();
+  launch(false);
 }
-init().catch(
-  () =>
-    ($("#panels").textContent =
-      "Could not load the layouts. Refresh to retry."),
-);
+init();
 // Paired differences and confidence limits from docs/v097.md and docs/v098.md.
 const studies = [
   [

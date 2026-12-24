@@ -724,3 +724,169 @@ footer {
       border-color 0.2s;
   }
 }
+#settings,
+.transport,
+.telemetry {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+#settings {
+  margin: 25px 0 14px;
+  align-items: end;
+}
+#settings label {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  flex: 1 1 108px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+#settings label:first-child,
+#settings label:last-of-type {
+  flex-basis: 172px;
+}
+#settings input,
+#settings select,
+.transport select {
+  font-family: inherit;
+  font-size: 15px;
+  border: 1px solid #cccec8;
+  border-radius: 8px;
+  padding: 10px;
+  background: white;
+  color: var(--ink);
+  height: 44px;
+  min-width: 0;
+}
+.transport button,
+#settings button {
+  min-height: 44px;
+  font-size: 14px;
+}
+.transport {
+  margin: 14px 0;
+}
+.track {
+  flex: 1 1 120px;
+  font: 13px var(--mono);
+}
+progress {
+  display: block;
+  width: 100%;
+  accent-color: #f65c25;
+  height: 8px;
+  margin-top: 6px;
+}
+#export {
+  font-size: 14px;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.telemetry {
+  padding: 16px 22px;
+  background: #1b1e21;
+  border-radius: 10px;
+  color: white;
+  min-height: 88px;
+  font: 14px var(--mono);
+}
+.telemetry small {
+  display: block;
+  margin-bottom: 7px;
+  color: #d1d3d4;
+}
+#cost {
+  color: #ff895e;
+}
+#trace {
+  flex: 1 1 200px;
+  height: 54px;
+  overflow: visible;
+}
+#counts {
+  font-size: 13px;
+}
+#saved p {
+  margin-top: 15px;
+}
+.playing .rise {
+  animation: none;
+}
+#live:not([hidden]) ~ .duo .panel svg {
+  max-height: min(49vh, 480px);
+}
+@media (max-width: 800px) {
+  #settings {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  #settings input {
+    width: 100%;
+  }
+  #settings input,
+  #settings select {
+    font-size: 16px;
+  }
+  .transport {
+    gap: 9px;
+  }
+  .transport .btn {
+    padding: 0 12px;
+  }
+  .telemetry {
+    padding: 14px;
+    gap: 10px;
+  }
+  #trace {
+    flex-basis: 90px;
+  }
+  #live:not([hidden]) ~ .duo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  #live:not([hidden]) ~ .duo .panel {
+    padding: 6px;
+    font-size: 12px;
+  }
+  #live:not([hidden]) ~ .duo .panel > strong {
+    display: block;
+    min-height: 38px;
+  }
+  #live:not([hidden]) ~ .duo .panel svg {
+    margin: 4px 0;
+  }
+  #live:not([hidden]) ~ .duo .metrics {
+    display: block;
+    font-size: 11px;
+  }
+  #live:not([hidden]) ~ .duo .metrics div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  #live:not([hidden]) ~ .duo .metrics strong {
+    font-size: 12px;
+  }
+}
+.transport {
+  scroll-margin-top: 10px;
+}
+#live:not([hidden]) ~ .controls {
+  margin: 15px 0 10px;
+}
+@media (min-width: 801px) {
+  #live:not([hidden]) ~ .duo .panel {
+    padding: 14px;
+  }
+  #live:not([hidden]) ~ .duo .panel svg {
+    max-height: clamp(255px, calc(100vh - 460px), 465px);
+    margin: 10px 0;
+  }
+}
