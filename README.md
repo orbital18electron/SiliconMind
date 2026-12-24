@@ -2,13 +2,73 @@
 
 **v1.0.0 · Python 3.11 · [Apache License 2.0](LICENSE)**
 
-SiliconMind is a CPU-based VLSI placement research toolkit. Generate a
-circuit or import mapped logic, compare legal placements and evaluate
-routed timing with OpenROAD. Everything runs locally.
+**An independent research project by Vrishank Moharana**
 
-[Release notes and verification](docs/v100.md) · [Preliminary paper](docs/paper.md) · [Architecture](docs/architecture.md) · [Roadmap](ROADMAP.md)
+SiliconMind is a CPU-based Python toolkit for studying how to place cells on a chip.
+Its central question is whether a graph neural network can guide simulated annealing
+to a better layout than a classical solver can find in the same amount of time.
+You can generate circuits, import mapped logic, compare legal placements and
+measure how much of a placement advantage survives routing and timing repair.
 
-## Start here
+[Install from PyPI](https://pypi.org/project/siliconmind/) · [Read the 10-page preprint](https://github.com/orbital18electron/SiliconMind/blob/main/docs/SiliconMind-IEEE-preprint.pdf) · [Release notes](docs/v100.md) · [Architecture](docs/architecture.md) · [Roadmap](ROADMAP.md)
+
+## Try it in a minute
+
+With Python 3.11 or later, run these commands in a writable directory.
+The core CLI runs without a GPU, PyTorch or OpenROAD.
+
+```sh
+python -m pip install siliconmind
+siliconmind generate input.json --macros 24 --mode hierarchical --seed 7
+siliconmind place input.json random.json --algorithm random --seed 42
+siliconmind place input.json multi.json --algorithm multi --seed 42
+siliconmind check multi.json
+siliconmind plot multi.json placement.png
+```
+
+This example produces two legal layouts for the same 24 macros and 48 nets.
+With v1.0.0 the random layout has a half-perimeter wirelength (HPWL) of 4,656
+and the multi-objective layout scores 2,841. The PNG lets you inspect the result.
+The benchmark results below show why shorter estimated wiring alone can be misleading.
+
+## What SiliconMind measures
+
+![SiliconMind workbench comparing placement and congestion](docs/v07-congestion.png)
+
+| Research stage | What you can investigate |
+|---|---|
+| [Geometry](docs/research.md) and [classical placement](docs/v02.md) | Compare seeded random, bottom-left, greedy and simulated annealing on weighted multi-pin nets. Validate boundaries and overlap independently. |
+| [Multi-objective search](docs/v03.md) | Balance wirelength, congestion hotspots and density variation. The weighted solver won all 90 default-score comparisons while using more wirelength than greedy in every case. |
+| [Circuit data](docs/v04.md) and [GraphSAGE](docs/v05.md) | Parse mapped Yosys JSON and LEF sizes, build train/validation/test splits by circuit and predict displacement from cell and net neighborhoods. |
+| [GASA](docs/v06.md) and [ablation studies](docs/v062.md) | Separate the effects of learned guidance, retries and [move ranking](docs/v063.md). Compare against an [indexed classical solver](docs/v064.md) at equal runtime. |
+| [Workbench](docs/v07.md) and [OpenROAD](docs/v08.md) | Inspect layouts, heatmaps and routed paths locally. Compare estimated wirelength with actual routing and timing using external platform files. |
+| [Timing-aware search](docs/v09.md) | Use critical paths, [directed messages](docs/v091.md), [electrical features](docs/v092.md) and [repair predictions](docs/v093.md) to guide placement. |
+| [MoveRank](docs/v094.md), [Residual SAGE](docs/v095.md) and [Live SAGE](docs/v096.md) | Rank legal moves using post-repair labels, correct a wirelength heuristic or override it selectively using examples from live searches. |
+
+## Does learned guidance help?
+
+The answer depends on the comparison. On 72 synthetic starts, optimized GASA
+improved the mean paired objective by 8.48% over its predecessor. Its gain
+against indexed adaptive annealing was −1.02% (95% interval −2.38% to +0.06%).
+
+For mapped designs we measured worst setup slack after global routing and
+repair. Positive differences favor the learned solver. Both columns use
+4.5 seconds of search per solver, excluding downstream physical analysis.
+
+| Gain over Timing SA | [3 exploratory designs](docs/v097.md) | [4 additional designs](docs/v098.md) |
+|---|---:|---:|
+| Repair hybrid | +24.4 ps | +7.01 ps |
+| MoveRank | +105.1 ps | −0.29 ps |
+| Residual SAGE | +110.2 ps | +1.23 ps |
+
+The two studies cover 250 placements across two budgets. In validation, each
+finalist closed 10 of 20 starts per budget. The 16 detailed routes revisit
+one selected start per design and solver. These single-corner results support
+**Timing SA as the default for mapped designs**. Learned solvers remain
+available for experiments. The benchmarks use research constraints and
+cannot establish industrial timing signoff.
+
+## Build from source
 
 Use the repository or unpack the source archive. Run these commands
 from its root. The tested environment uses Python 3.11 on Apple Silicon.
