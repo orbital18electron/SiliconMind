@@ -41,7 +41,7 @@
       <section class="hero">
         <div class="wrap intro">
           <div class="copy">
-            <div class="kicker">Open-source research <b>v1.2</b></div>
+            <div class="kicker">Open-source research <b>v1.3</b></div>
             <h1>SiliconMind<span>.</span></h1>
             <p>
               Explore how classical algorithms and graph neural networks place
@@ -116,7 +116,8 @@
         <div id="live">
           <p>
             Generate a circuit and watch the best legal layout improve beside
-            its starting point. All computation runs in your browser.
+            its starting point. Choose GASA for live GraphSAGE guidance, or
+            compare all five algorithms on your device.
           </p>
           <form id="settings">
             <label
@@ -155,7 +156,9 @@
             /></label>
             <label
               >Algorithm<select name="method">
-                <option value="multi">Multi-objective</option>
+                <option value="gasa-064">GASA · GraphSAGE</option>
+                <option value="adaptive">Adaptive SA</option>
+                <option value="multi" selected>Multi-objective</option>
                 <option value="greedy">Greedy</option>
                 <option value="anneal">Simulated annealing</option>
               </select></label
@@ -182,7 +185,14 @@
                 aria-label="Search progress"
               ></progress>
             </div>
-            <button id="export" disabled>Save JSON ↓</button>
+            <label class="compareMode"
+              ><select id="limit" aria-label="Comparison budget">
+                <option value="work">Equal steps</option>
+                <option value="time">Equal time</option>
+              </select></label
+            >
+            <button id="compare" class="btn" disabled>Compare all</button
+            ><button id="export" disabled>Save JSON ↓</button>
           </div>
           <div class="telemetry">
             <div><small id="objective"></small><strong id="cost"></strong></div>
@@ -194,8 +204,14 @@
               aria-label="Best objective over proposals"
             ></svg>
             <div id="counts"></div>
+            <div id="inference" hidden></div>
           </div>
         </div>
+        <section id="comparison" hidden>
+          <div class="kicker">Matched search</div>
+          <h3 id="comparisonTitle" role="status"></h3>
+          <div id="comparisonBody"></div>
+        </section>
         <div id="saved" hidden>
           <label
             >Circuit
@@ -225,6 +241,21 @@
         <p class="note" id="legend"></p>
         <details>
           <summary>How to read the layouts</summary>
+          <p>
+            Live GASA runs a trained two-layer GraphSAGE network on your
+            circuit. It refreshes cell embeddings four times and scores
+            candidate moves with 14 local features. Guidance proposes
+            relocations. Adaptive annealing decides which moves to accept.
+            Adaptive SA uses the same weighted objective and cooling feedback
+            without the neural model.
+          </p>
+          <p>
+            Compare all runs five searches with the same starting positions. The
+            common weighted score is lower for better layouts, with the random
+            start at 1. The times are single measurements on your device,
+            excluding the model download and animation. The studies below use a
+            separate physical timing flow.
+          </p>
           <p>
             Live search attempts 60 moves per cell. Greedy and annealing
             minimize HPWL. Annealing can accept temporary increases as it cools.

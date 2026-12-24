@@ -1,3 +1,4 @@
+import { guidance } from "./sage.mjs";
 // Integer-seeded MT19937 with the draw conventions used by Python 3.11.
 // Browser inputs fit in a single 32-bit seed word.
 class Random {
@@ -181,54 +182,127 @@ export function measure(c, xy, full = true) {
       .reduce((a, b) => a + b, 0) / 4;
   return { xy, fill, demand, metrics: [length, congestion, density] };
 }
-export function search(c, seed, method) {
+export function score(metrics, reference) {
+  return metrics.reduce(
+    (sum, v, i) => sum + ([0.5, 0.3, 0.2][i] * v) / (reference[i] || 1),
+    0,
+  );
+}
+export function weighted(method) {
+  return ["multi", "adaptive", "gasa-064"].includes(method);
+}
+export function search(c, seed, method, model) {
   const rng = new Random(seed + 1),
     n = c.cells.length,
     total = 60 * n;
   const xy = place(c, seed),
     initial = measure(c, xy.slice());
-  const cost = () =>
-    method === "multi"
-      ? measure(c, xy).metrics.reduce(
-          (s, v, i) => s + ([0.5, 0.3, 0.2][i] * v) / (initial.metrics[i] || 1),
-          0,
+  const adaptive = method === "adaptive" || method === "gasa-064";
+  const acceptance = new Random(seed + 2);
+  const guide =
+    method === "gasa-064"
+      ? guidance(
+          c,
+          model,
+          new Random(seed + 3),
+          (i, pos) => {
+            const old = xy[i];
+            xy[i] = pos;
+            const valid = fits(c, xy, i);
+            xy[i] = old;
+            return valid;
+          },
+          (i, stream) => origin(c, i, stream),
         )
-      : measure(c, xy, false);
-  let current = cost(),
-    best = current,
+      : null;
+  let grid = initial,
+    current = weighted(method)
+      ? score(initial.metrics, initial.metrics)
+      : initial.metrics[0];
+  let best = current,
     snapshot = xy.slice(),
     step = 0,
-    accepted = 0;
-  const temp = Math.max((current / n) * 0.15, 1e-12);
-  function propose() {
-    const i = rng.below(n),
-      kind = rng.unit(),
+    accepted = 0,
+    lastGain = 0;
+  let scale = 1,
+    uphill = 0,
+    passed = 0;
+  const temp = adaptive ? 0.15 / n : Math.max((current / n) * 0.15, 1e-12);
+  function accept(delta, fraction) {
+    if (delta <= 1e-12) return true;
+    if (!adaptive && method !== "anneal") return false;
+    const ok =
+      (adaptive ? acceptance : rng).unit() <
+      Math.exp(-delta / (temp * 0.001 ** fraction * scale));
+    if (adaptive) {
+      uphill++;
+      if (ok) passed++;
+    }
+    return ok;
+  }
+  let nextRefresh = 0;
+  function propose(fraction) {
+    if (guide && fraction >= nextRefresh) {
+      guide.refresh(xy);
+      nextRefresh = (Math.floor(fraction * 4) + 1) / 4;
+    }
+    if (adaptive && step % (3 * n) === 0 && uphill) {
+      scale = Math.min(
+        4,
+        Math.max(
+          0.25,
+          scale * Math.exp(1.5 * (0.25 * (1 - fraction) - passed / uphill)),
+        ),
+      );
+      uphill = passed = 0;
+    }
+    let i = rng.below(n),
+      j = -1,
       a = xy[i],
+      guided = false;
+    const kind = rng.unit(),
       [w, h] = c.cells[i];
-    let j = -1;
     if (kind < 0.3) {
       j = rng.below(n);
       if (i === j) return;
       xy[i] = xy[j];
       xy[j] = a;
+    } else if (kind < 0.5) {
+      // Consume the ordinary proposal before consulting the independent guide.
+      const fallback = origin(c, i, rng);
+      const suggestion = guide?.choose(
+        i,
+        xy,
+        grid,
+        step,
+        fraction,
+        step - lastGain >= 2 * n,
+      );
+      if (suggestion) {
+        guided = true;
+        i = suggestion.cell;
+        a = xy[i];
+        xy[i] = suggestion.dest;
+      } else xy[i] = fallback;
     } else
-      xy[i] =
-        kind < 0.5
-          ? origin(c, i, rng)
-          : [a[0] + rng.below(2 * w + 1) - w, a[1] + rng.below(2 * h + 1) - h];
+      xy[i] = [
+        a[0] + rng.below(2 * w + 1) - w,
+        a[1] + rng.below(2 * h + 1) - h,
+      ];
     if (fits(c, xy, i) && (j < 0 || fits(c, xy, j))) {
-      const value = cost(),
-        delta = value - current;
-      if (
-        delta <= 1e-12 ||
-        (method === "anneal" &&
-          rng.unit() < Math.exp(-delta / (temp * 0.001 ** (step / total))))
-      ) {
+      const candidate = weighted(method) ? measure(c, xy) : null;
+      const value = candidate
+        ? score(candidate.metrics, initial.metrics)
+        : measure(c, xy, false);
+      if (accept(value - current, fraction)) {
         accepted++;
+        if (guided) guide.stats.accepted++;
+        grid = candidate;
         current = value;
         if (value < best) {
           best = value;
           snapshot = xy.slice();
+          lastGain = step;
         }
         return;
       }
@@ -238,10 +312,25 @@ export function search(c, seed, method) {
   }
   return {
     initial,
-    advance(batch) {
-      const end = Math.min(total, step + batch);
-      for (; step < end; step++) propose();
-      return { step, total, accepted, best, result: measure(c, snapshot) };
+    advance(batch, clock = null) {
+      if (clock) {
+        // A soft deadline permits an in-flight proposal to finish.
+        for (let f = clock(); f < 1; f = clock()) {
+          propose(f);
+          step++;
+        }
+      } else {
+        const end = Math.min(total, step + batch);
+        for (; step < end; step++) propose(step / total);
+      }
+      return {
+        step,
+        total,
+        accepted,
+        best,
+        result: measure(c, snapshot),
+        guidance: guide ? { ...guide.stats } : null,
+      };
     },
   };
 }

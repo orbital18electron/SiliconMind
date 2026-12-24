@@ -1,3 +1,4 @@
+import { weighted } from "./solver.mjs";
 const $ = (s) => document.querySelector(s);
 const all = (s) => [...document.querySelectorAll(s)];
 const methods = {
@@ -7,6 +8,8 @@ const methods = {
   multi: "Multi-objective",
   "gasa-064": "GASA · GraphSAGE",
 };
+const liveMethods = { ...methods, adaptive: "Adaptive SA" };
+let comparing = false;
 let data,
   layer = "nets",
   pick = null,
@@ -270,13 +273,28 @@ function state(message) {
       : last?.step
         ? "Resume"
         : "Run placement";
-  $("#run").disabled = !last && !message?.startsWith("Settings");
-  $("#step").disabled = !last || done || running || pending;
+  $("#run").disabled = comparing || (!last && !message?.startsWith("Settings"));
+  $("#limit").disabled = comparing;
+  $("#compare").disabled = comparing || running || pending || !last;
+  $("#step").disabled = comparing || !last || done || running || pending;
   $("#export").disabled = !last;
   $("#panels").classList.toggle("playing", running);
 }
 function drawTrace() {
   const { best, step, total, accepted } = last;
+  const stats = last.guidance;
+  $("#inference").hidden = !stats;
+  if (stats)
+    $("#inference").textContent =
+      "GraphSAGE · " +
+      stats.refreshes +
+      "/4 graph passes · " +
+      stats.scored +
+      " candidates scored · " +
+      stats.accepted +
+      " of " +
+      stats.guided +
+      " guided proposals accepted";
   const initial = historyPoints[0][1];
   const reduction = (100 * (initial - best)) / (initial || 1);
   $("#progress").value = step / total;
@@ -287,10 +305,11 @@ function drawTrace() {
     " proposals · " +
     accepted +
     " accepted";
-  $("#objective").textContent =
-    config.method === "multi" ? "Best weighted score" : "Best HPWL";
+  $("#objective").textContent = weighted(config.method)
+    ? "Best weighted score"
+    : "Best HPWL";
   $("#cost").textContent =
-    best.toFixed(config.method === "multi" ? 4 : 0) +
+    best.toFixed(weighted(config.method) ? 4 : 0) +
     " · " +
     reduction.toFixed(1) +
     "% lower";
@@ -313,6 +332,9 @@ function advance(single = false) {
   state();
 }
 function discard(message) {
+  comparing = false;
+  $("#inference").hidden = true;
+  $("#comparison").hidden = true;
   stop();
   worker?.terminate();
   worker = null;
@@ -348,6 +370,16 @@ function launch(auto) {
   };
   engine.onmessage = ({ data: frame }) => {
     if (engine !== worker) return;
+    if (comparing) {
+      comparing = false;
+      state();
+      if (frame.error) {
+        $("#comparisonTitle").textContent = frame.error;
+        return;
+      }
+      renderComparison(frame.rows);
+      return;
+    }
     if (frame.error) {
       discard(frame.error);
       return;
@@ -358,7 +390,7 @@ function launch(auto) {
       historyPoints = [];
       $("#panels").innerHTML = [
         "Random start",
-        methods[config.method] + " · Best",
+        liveMethods[config.method] + " · Best",
       ]
         .map(
           (name) =>
@@ -377,7 +409,46 @@ function launch(auto) {
   };
   engine.postMessage({ config });
 }
+function renderComparison(rows) {
+  const ordered = rows.slice().sort((a, b) => a.score - b.score);
+  const gasa = ordered.find((row) => row.method === "gasa-064");
+  const control = ordered.find((row) => row.method === "adaptive");
+  const gain = 100 * (1 - gasa.score / control.score);
+  $("#comparisonTitle").textContent =
+    Math.abs(gain) < 0.005
+      ? "GASA and adaptive SA scored within 0.005%"
+      : "GASA scored " +
+        Math.abs(gain).toFixed(2) +
+        "% " +
+        (gain > 0 ? "lower" : "higher") +
+        " than adaptive SA";
+  const report = ordered
+    .map((row) => {
+      const [h, c, d] = row.metrics;
+      return `<tr class="${row === gasa ? "neural" : ""}"><th scope="row">${liveMethods[row.method]}</th><td data-name="Score">${row.score.toFixed(4)}</td><td data-name="HPWL">${h.toLocaleString("en-US")}</td><td data-name="Time (ms)">${row.elapsed.toFixed(1)}</td><td data-name="Proposals">${row.step.toLocaleString("en-US")}</td><td data-name="Hotspot">${c.toFixed(3)}</td><td data-name="Density RMS">${(d * 100).toFixed(2)}%</td></tr>`;
+    })
+    .join("");
+  $("#comparisonBody").innerHTML =
+    `<p class="note">${config.count} cells · ${config.mode} · seeds ${config.seed} / ${config.start} · ${$("#limit").value === "time" ? config.count * 3 + " ms per solver (soft limit)" : config.count * 60 + " proposals per solver"}</p>
+ <div class="tableScroll" tabindex="0"><table><thead><tr><th>Algorithm</th><th>Score ↓</th><th>HPWL</th><th>Time (ms)</th><th>Proposals</th><th>Hotspot</th><th>Density RMS</th></tr></thead><tbody>${report}</tbody></table></div>
+ <p class="note">Lower scores are better. Greedy and simulated annealing optimize wirelength alone. The other three optimize the weighted score. Times include inference and exclude downloading the model. One run per method on this device.</p>`;
+}
 function bindLive() {
+  $("#limit").onchange = () => ($("#comparison").hidden = true);
+  $("#compare").onclick = () => {
+    comparing = true;
+    state();
+    $("#comparison").hidden = false;
+    $("#comparisonTitle").textContent = "Running five matched searches…";
+    $("#comparisonBody").replaceChildren();
+    worker.postMessage({
+      compare: true,
+      config,
+      timed: $("#limit").value === "time",
+    });
+    $("#comparison").scrollIntoView({ block: "nearest" });
+  };
+
   settings.oninput = () => discard("Settings changed");
   settings.onsubmit = (e) => {
     e.preventDefault();

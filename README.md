@@ -1,6 +1,6 @@
 # SiliconMind
 
-**[Research platform v1.2](https://siliconmind-research.vercel.app/) · Python package v1.0.0 · Python 3.11 · [Apache License 2.0](LICENSE)**
+**[Research platform v1.3](https://siliconmind-research.vercel.app/) · Python package v1.0.0 · Python 3.11 · [Apache License 2.0](LICENSE)**
 
 **An independent research project by Vrishank Moharana**
 
@@ -16,12 +16,16 @@ measure how much of a placement advantage survives routing and timing repair.
 
 [Run the live solver](https://siliconmind-research.vercel.app/#demo) · [Explore benchmarks](https://siliconmind-research.vercel.app/#benchmarks) · [Read the paper](https://siliconmind-research.vercel.app/#paper)
 
-The [v1.2 browser solver](docs/v12.md) generates circuits of 4–128 cells and
-runs greedy, annealing or multi-objective placement on your device.
-Choose connectivity and seeds, then run, pause or step through the search.
-Compare the best legal layout against its random start, inspect 3D heatmaps
-and export a JSON placement for the Python CLI. The separate **Saved examples**
-tab includes GraphSAGE results from the trained checkpoint.
+The [v1.3 browser solver](docs/v13.md) generates circuits of 4–128 cells and
+runs GraphSAGE-guided annealing directly on your device. Choose **GASA ·
+GraphSAGE** and run placement to see how many candidate moves the network
+scores. Pause or single-step the search, explore 3D heatmaps and export the
+best legal layout as JSON.
+
+Choose **Compare all** to run five methods from the same seeded start under
+equal proposal counts or equal time. On 27 fresh synthetic circuits, GASA's
+mean paired gain against adaptive SA was +0.95% at equal steps and −0.89%
+at equal time. Both intervals include zero. See the [browser experiment](docs/v13.md#browser-experiment).
 
 Switch between 1.5 s and 4.5 s search budgets to see how the timing results
 change. Use the local workbench for imported designs and trained models.

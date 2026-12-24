@@ -45,16 +45,36 @@ try {
         await download
       ).saveAs(process.env.CAPTURE + "/demo-" + width + ".json");
     }
+    await p.selectOption("[name=method]", "gasa-064");
+    await p.click("#run");
+    await waitState("Complete");
+    assert.match(await p.innerText("#inference"), /423 candidates scored/);
+    assert.match(await p.innerText(".panel:last-child .metrics"), /2,606/);
+    await p.click("#compare");
+    await p.waitForSelector("#comparison tbody");
+    assert.equal(await p.locator("#comparison tbody tr").count(), 5);
+    assert.match(await p.innerText("#comparison .neural"), /2,606/);
+    if (process.env.CAPTURE)
+      await p
+        .locator("#comparison")
+        .screenshot({
+          path: process.env.CAPTURE + "/compare-" + width + ".png",
+        });
+    await p.selectOption("#limit", "time");
+    await p.click("#compare");
+    await p.waitForSelector("#comparison tbody");
+    assert.match(await p.innerText("#comparison"), /72 ms per solver/);
     await p.fill("[name=count]", "37");
     await p.fill("[name=seed]", "123");
     await p.fill("[name=start]", "51");
     await p.selectOption("[name=mode]", "clustered");
-    await p.selectOption("[name=method]", "anneal");
+    await p.selectOption("[name=method]", "gasa-064");
     await p.click("#settings button");
     await waitState("Ready");
     assert.equal(await p.locator(".cell").count(), 74);
     await p.click("#run");
     await waitState("Complete");
+    assert.match(await p.innerText("#inference"), /35 of 174 guided/);
     await p.click("[value=saved]");
     await p.waitForSelector(".panel select");
     await p.click("[value=live]");
