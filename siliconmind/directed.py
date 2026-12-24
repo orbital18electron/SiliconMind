@@ -532,9 +532,27 @@ def finish(output, config, rows):
     )
 
 
+def paired_effect(groups):
+    """Bootstrap paired differences in ps within each fixed design."""
+    from random import Random
+    from statistics import fmean
+
+    changes = [x for group in groups for x in group]
+    rng = Random(91)
+    means = sorted(
+        fmean(v for group in groups for v in rng.choices(group, k=len(group)))
+        for _ in range(10000)
+    )
+    return {
+        "mean_ps": fmean(changes),
+        "wins": sum(x > 0 for x in changes),
+        "n": len(changes),
+        "interval_ps": [means[250], means[9749]],
+    }
+
+
 def statistics(config, rows):
     """Resample paired seed differences within each fixed design."""
-    from random import Random
     from statistics import fmean
 
     methods = config.get("labels", METHODS)
@@ -577,21 +595,8 @@ def statistics(config, rows):
                         for s in config["seeds"]
                     ]
                 )
-            changes = [x for group in groups for x in group]
-            rng = Random(91)
-            means = sorted(
-                fmean(v for group in groups for v in rng.choices(group, k=len(group)))
-                for _ in range(10000)
-            )
             result.append(
-                {
-                    "method": name,
-                    "reference": reference,
-                    "mean_ps": fmean(changes),
-                    "wins": sum(x > 0 for x in changes),
-                    "n": len(changes),
-                    "interval_ps": [means[250], means[9749]],
-                }
+                {"method": name, "reference": reference, **paired_effect(groups)}
             )
     return {
         "pairs": result,

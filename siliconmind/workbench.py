@@ -166,7 +166,7 @@ def experiment(root, setup, c, name, send):
         "fingerprints": fingerprints,
         "hardware": platform.machine(),
         "python": platform.python_version(),
-        "version": "0.9.6",
+        "version": "0.9.7",
         "results": [],
     }
     base = metrics(initial, reference)
@@ -266,7 +266,17 @@ def create_app(root: Path, static: Path | None = None):
     def studies():
         keys = [
             s
-            for s in ("v096", "v095", "v094", "v093", "v092", "v091", "v09", "v08")
+            for s in (
+                "v097",
+                "v096",
+                "v095",
+                "v094",
+                "v093",
+                "v092",
+                "v091",
+                "v09",
+                "v08",
+            )
             if (root / s / "summary.json").is_file()
         ]
         for name in ("v092", "v093", "v094", "v095", "v096"):
@@ -289,6 +299,7 @@ def create_app(root: Path, static: Path | None = None):
             "v095-detail",
             "v096",
             "v096-detail",
+            "v097",
         ] = "v08",
     ):
         if study.endswith("-detail"):
@@ -344,6 +355,7 @@ def create_app(root: Path, static: Path | None = None):
             "v095-detail",
             "v096",
             "v096-detail",
+            "v097",
         ] = "v08",
     ):
         from .openroad import routing_view
@@ -355,6 +367,7 @@ def create_app(root: Path, static: Path | None = None):
             "v094",
             "v095",
             "v096",
+            "v097",
         ) and artifact not in {
             "setup.rpt",
             "hold.rpt",
@@ -364,15 +377,19 @@ def create_app(root: Path, static: Path | None = None):
         if not 0 <= index < len(rows):
             raise HTTPException(404, "Unknown routed placement")
         home = (root / study.removesuffix("-detail")).resolve()
+        if study == "v097":
+            home = home / str(float(rows[index]["budget_s"]))
+            if home.is_symlink():
+                raise HTTPException(404, "Missing budget folder")
         folder = (home / rows[index]["folder"]).resolve()
         base = (
             folder
             / (
                 "closed"
-                if study in ("v092", "v093", "v094", "v095", "v096")
+                if study in ("v092", "v093", "v094", "v095", "v096", "v097")
                 else "detail"
             )
-            if study.startswith(("v092", "v093", "v094", "v095", "v096"))
+            if study.startswith(("v092", "v093", "v094", "v095", "v096", "v097"))
             else folder
         )
         if base.is_symlink():

@@ -183,6 +183,7 @@ const studyNames = {
   v094: "Move ranking",
   v095: "Residual",
   v096: "Live learning",
+  v097: "Runtime budgets",
 };
 function studyTitle(id) {
   const [key, detail] = id.split("-");

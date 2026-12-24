@@ -29,6 +29,8 @@ def main(argv: list[str] | None = None) -> None:
     from .openroad import METHODS
 
     for cmd, desc in [
+        ("benchmark-097", "Run matched placement searches at multiple budgets"),
+        ("report-097", "Combine matched global-route studies across budgets"),
         ("audit-096", "Measure the first approved override on fresh held-out seeds"),
         ("prepare-096", "Measure decisions during repair-hybrid search"),
         ("benchmark-096", "Compare confidence-gated live GraphSAGE with four solvers"),
@@ -64,6 +66,7 @@ def main(argv: list[str] | None = None) -> None:
             "report-093",
             "report-094",
             "report-095",
+            "report-097",
             "report-096",
         ):
             continue
@@ -134,11 +137,16 @@ def main(argv: list[str] | None = None) -> None:
                 required=True,
                 metavar=("TOP", "YOSYS_JSON"),
             )
-            if cmd == "benchmark-096":
+            if cmd in ("benchmark-096", "benchmark-097"):
                 advanced.add_argument(
                     "--trajectories", type=Path, default=Path("runs/v096-training")
                 )
-            if cmd in ("benchmark-094", "benchmark-095", "benchmark-096"):
+            if cmd in (
+                "benchmark-094",
+                "benchmark-095",
+                "benchmark-096",
+                "benchmark-097",
+            ):
                 advanced.add_argument(
                     "--moves", type=Path, default=Path("runs/v094-training")
                 )
@@ -152,6 +160,7 @@ def main(argv: list[str] | None = None) -> None:
                         "benchmark-093",
                         "benchmark-094",
                         "benchmark-095",
+                        "benchmark-097",
                         "benchmark-096",
                     )
                     else "runs/v092-training"
@@ -159,12 +168,19 @@ def main(argv: list[str] | None = None) -> None:
                     else "runs/v091-training"
                 ),
             )
-            advanced.add_argument("--seconds", type=float, default=1.5)
+            if cmd == "benchmark-097":
+                advanced.add_argument(
+                    "--seconds", type=float, nargs="+", default=[1.5, 4.5]
+                )
+            else:
+                advanced.add_argument("--seconds", type=float, default=1.5)
             advanced.add_argument(
                 "--seeds",
                 nargs="+",
                 type=int,
-                default=list(range(67, 72))
+                default=[72, 73, 74]
+                if cmd == "benchmark-097"
+                else list(range(67, 72))
                 if cmd == "benchmark-096"
                 else list(range(62, 67))
                 if cmd == "benchmark-095"
@@ -389,6 +405,16 @@ def main(argv: list[str] | None = None) -> None:
     try:
         weights = tuple(getattr(args, "weights", DEFAULT))
         check_weights(weights)
+        if args.command in ("benchmark-097", "report-097"):
+            from . import scale
+
+            if args.command == "report-097":
+                scale.report(args.output)
+            else:
+                scale.benchmark(
+                    **{k: v for k, v in vars(args).items() if k != "command"}
+                )
+            return
         if args.command in (
             "report-092",
             "report-093",

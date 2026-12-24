@@ -14,7 +14,11 @@ function delta(v) {
   return (v > 0 ? "+" : "") + v.toFixed(1);
 }
 export default function Directed({ data, picker, study }) {
-  const { settings: s, rows } = data;
+  const [budget, setBudget] = useState(0);
+  const s = data.budgets?.[budget] ?? data.settings;
+  const rows = data.rows
+    .map((r, i) => ({ ...r, i }))
+    .filter((r) => !data.budgets || r.budget_s === s.seconds);
   const repair = s.analysis.repair;
   const live = s.live;
   const audit = data.override_audit?.comparison;
@@ -33,12 +37,9 @@ export default function Directed({ data, picker, study }) {
   const [ref, reference] = useState("timing-sa"),
     [design, choose] = useState(Object.keys(s.designs)[0]),
     [seed, pick] = useState("mean");
-  const group = rows
-    .map((r, i) => ({ ...r, i }))
-    .filter(
-      (r) =>
-        r.design === design && (seed === "mean" || String(r.seed) === seed),
-    );
+  const group = rows.filter(
+    (r) => r.design === design && (seed === "mean" || String(r.seed) === seed),
+  );
   const [before, setBefore] = useState(false);
   const pairs = (before ? s.analysis.before_pairs : s.analysis.pairs)
     .filter((p) => p.reference === ref)
@@ -58,6 +59,19 @@ export default function Directed({ data, picker, study }) {
       <div className="tools routeTools">
         <div className="actions">
           {picker}
+          {data.budgets && (
+            <Select
+              aria-label="Placement budget"
+              value={budget}
+              onChange={(e) => setBudget(Number(e.target.value))}
+            >
+              {data.seconds.map((t, i) => (
+                <option key={t} value={i}>
+                  {t} s search
+                </option>
+              ))}
+            </Select>
+          )}
           <div className="routeMeta">
             <span>{rows.length} placements</span>
             <span>{s.seconds} s each</span>
@@ -72,6 +86,55 @@ export default function Directed({ data, picker, study }) {
           <Download size={15} /> Study JSON
         </a>
       </div>
+      {data.budgets && (
+        <section className="card detail">
+          <h2>Mean worst setup slack after repair · ps</h2>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Search time</th>
+                  {Object.values(s.labels).map((label) => (
+                    <th key={label}>{label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {data.seconds.map((t) => {
+                  const scores = Object.keys(s.labels).map(
+                    (m) =>
+                      data.comparison.find(
+                        (r) => r.budget_s === t && r.method === m,
+                      ).setup_ps,
+                  );
+                  return (
+                    <tr key={t}>
+                      <td>
+                        {t === s.seconds ? <strong>{t} s</strong> : t + " s"}
+                      </td>
+                      {scores.map((score, i) => (
+                        <td key={i}>
+                          {score === Math.max(...scores) ? (
+                            <strong>{delta(score)}</strong>
+                          ) : (
+                            delta(score)
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Higher is better. Bold scores mark the highest mean across{" "}
+            {Object.keys(s.designs).length} designs and {s.seeds.length} seeds.
+            Select a budget above to inspect paired differences and path
+            reports.
+          </p>
+        </section>
+      )}
       {closure && (
         <div className="repairSummary">
           {["Setup pass", "Hold pass", "Both pass"].map((k, i) => {
@@ -295,17 +358,19 @@ export default function Directed({ data, picker, study }) {
           Timing uses global-route RC estimates after setup and hold repair.
           Both checks must pass with zero overflow to count. Select a seed for
           path reports.{" "}
-          {live
-            ? "Overrides count changes to the timing-weighted wirelength choice before annealing acceptance. Guarded placements retain 70 ps setup and 5 ps hold. Choose v0.9.6 · Extracted for detailed routing."
-            : residual
-              ? "Overrides count ranked sets where the correction changed the timing-weighted wirelength choice, before annealing acceptance. Guarded placements retain 70 ps setup and 5 ps hold. Choose v0.9.5 · Extracted for detailed routing."
-              : rank
-                ? "Ranked sets count guided proposals with multiple legal destinations scored by GraphSAGE. Guarded placements retain 70 ps setup and 5 ps hold. Choose v0.9.4 · Extracted for detailed routing."
-                : repair
-                  ? "Guarded placements also retain 70 ps setup and 5 ps hold. Guided moves count proposed relocations. Choose v0.9.3 · Extracted for detailed routing."
-                  : closure
-                    ? "Choose v0.9.2 · Extracted for the detailed validation subset."
-                    : "Switch to v0.9 for detailed-route maps."}
+          {data.budgets
+            ? "Search time includes inference. OpenROAD routing and repair run separately."
+            : live
+              ? "Overrides count changes to the timing-weighted wirelength choice before annealing acceptance. Guarded placements retain 70 ps setup and 5 ps hold. Choose v0.9.6 · Extracted for detailed routing."
+              : residual
+                ? "Overrides count ranked sets where the correction changed the timing-weighted wirelength choice, before annealing acceptance. Guarded placements retain 70 ps setup and 5 ps hold. Choose v0.9.5 · Extracted for detailed routing."
+                : rank
+                  ? "Ranked sets count guided proposals with multiple legal destinations scored by GraphSAGE. Guarded placements retain 70 ps setup and 5 ps hold. Choose v0.9.4 · Extracted for detailed routing."
+                  : repair
+                    ? "Guarded placements also retain 70 ps setup and 5 ps hold. Guided moves count proposed relocations. Choose v0.9.3 · Extracted for detailed routing."
+                    : closure
+                      ? "Choose v0.9.2 · Extracted for the detailed validation subset."
+                      : "Switch to v0.9 for detailed-route maps."}
         </p>
       </section>
       {live && (

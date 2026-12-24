@@ -243,3 +243,18 @@ def test_only_attach_matching_live_audit(client, tmp_path):
     assert client.get("/api/physical?study=v096").json()["override_audit"] == payload
     settings.write_text('{"seeds":[1]}')
     assert "override_audit" not in client.get("/api/physical?study=v096").json()
+
+
+def test_budget_report_links(client, tmp_path):
+    home = tmp_path / "v097"
+    rows = []
+    for seconds in (1.5, 4.5):
+        folder = home / str(seconds) / "sample" / "closed"
+        folder.mkdir(parents=True)
+        (folder / "hold.rpt").write_text(str(seconds))
+        rows.append({"budget_s": seconds, "folder": "sample"})
+    (home / "summary.json").write_text(json.dumps({"rows": rows}))
+    assert client.get("/api/studies").json() == ["v097"]
+    assert client.get("/api/physical/1/hold.rpt?study=v097").text == "4.5"
+    assert client.get("/api/physical/0/hold.rpt?study=v097").text == "1.5"
+    assert client.get("/api/physical/0/geometry?study=v097").status_code == 404
